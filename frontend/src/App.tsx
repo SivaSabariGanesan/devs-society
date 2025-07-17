@@ -22,6 +22,7 @@ import PrivacyPolicy from './pages/PrivacyPolicy';
 import RefundPolicy from './pages/RefundPolicy';
 import CancellationPolicy from './pages/CancellationPolicy';
 import ContactUs from './pages/Contact';
+import PaymentSuccess from './pages/payment-success';
 
 function AppContent() {
   const location = useLocation();
@@ -41,6 +42,7 @@ function AppContent() {
           <Route path="/refund" element={<RefundPolicy />} />
           <Route path="/cancellation" element={<CancellationPolicy />} />
           <Route path="/contact" element={<ContactUs />} />
+          <Route path="/payment-success" element={<PaymentSuccess />} />
           
           {/* Protected Routes */}
           <Route path="/portal" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />

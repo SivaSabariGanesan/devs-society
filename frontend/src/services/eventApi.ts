@@ -47,6 +47,17 @@ export const verifyCashfreePayment = async (eventId: string, paymentData: {
   }
 }
 
+// Verify Cashfree payment by order_id only (for /payment-success page)
+export const verifyCashfreePaymentByOrderId = async (order_id: string) => {
+  try {
+    const response = await eventApi.post(`/verify-payment-by-order`, { order_id });
+    return response;
+  } catch (error) {
+    console.error('Error verifying Cashfree payment by order_id:', error);
+    throw error;
+  }
+}
+
 // Get all events
 export const getAllEvents = async () => {
   try {
@@ -176,5 +187,3 @@ export const updateEventWithPhoto = async (eventId: string, eventData: any) => {
     throw error
   }
 }
-
-export default eventApi 
