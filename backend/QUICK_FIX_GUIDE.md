@@ -145,7 +145,7 @@ You should see all ✅ green checkmarks instead of ❌ red X's.
 ## 🎯 WHAT THIS FIXES:
 - ✅ Adds Free/Paid toggle functionality to events
 - ✅ Adds admin-specific pricing support
-- ✅ Enables Razorpay payment integration
+- ✅ Enables Cashfree payment integration
 - ✅ Adds QR code generation and scanning
 - ✅ Adds payment verification system
 - ✅ Creates event forms and responses tables
@@ -155,7 +155,7 @@ You should see all ✅ green checkmarks instead of ❌ red X's.
 Your event management system will be fully functional with:
 - Free/Paid event toggles
 - Admin-specific pricing
-- Razorpay payment integration
+- Cashfree payment integration
 - QR code check-in system
 - Email confirmations
 - Payment verification

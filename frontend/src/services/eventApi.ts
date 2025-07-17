@@ -19,31 +19,30 @@ eventApi.interceptors.request.use((config) => {
   return config
 })
 
-// Create Razorpay order
-export const createRazorpayOrder = async (eventId: string, adminId: string) => {
+// Create Cashfree order
+export const createCashfreeOrder = async (eventId: string, adminId: string) => {
   try {
-    const response = await eventApi.post(`/${eventId}/razorpay-order`, {
+    const response = await eventApi.post(`/${eventId}/cashfree-order`, {
       adminId
     })
     return response
   } catch (error) {
-    console.error('Error creating Razorpay order:', error)
+    console.error('Error creating Cashfree order:', error)
     throw error
   }
 }
 
-// Verify Razorpay payment
-export const verifyRazorpayPayment = async (eventId: string, paymentData: {
-  razorpay_payment_id: string
-  razorpay_order_id: string
-  razorpay_signature: string
+// Verify Cashfree payment
+export const verifyCashfreePayment = async (eventId: string, paymentData: {
+  order_id: string
+  payment_id: string
   adminId: string
 }) => {
   try {
     const response = await eventApi.post(`/${eventId}/verify-payment`, paymentData)
     return response
   } catch (error) {
-    console.error('Error verifying payment:', error)
+    console.error('Error verifying Cashfree payment:', error)
     throw error
   }
 }

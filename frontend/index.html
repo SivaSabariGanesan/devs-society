@@ -5,10 +5,16 @@
     <link rel="icon" type="image/png" href="/images/devslogo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Devs Society Portal</title>
-    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script src="https://sdk.cashfree.com/js/v4/cashfree.js"></script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // Debug: Log the value of window.Cashfree on page load
+      setTimeout(() => {
+        console.log('window.Cashfree on page load:', window.Cashfree);
+      }, 1000);
+    </script>
   </body>
 </html>

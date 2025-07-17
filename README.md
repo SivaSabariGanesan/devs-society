@@ -97,8 +97,6 @@ For local development without Docker:
 - `JWT_SECRET`: JWT signing secret
 - `PORT`: Backend port (default: 5050)
 - `FRONTEND_URL`: Frontend URL for CORS (default: http://localhost:5173)
-- `RAZORPAY_KEY_ID`: Razorpay key ID
-- `RAZORPAY_KEY_SECRET`: Razorpay key secret
 - `EMAIL_USER`: Email username for SMTP
 - `EMAIL_PASS`: Email password for SMTP
 

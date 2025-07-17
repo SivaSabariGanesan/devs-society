@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { createRazorpayOrder, verifyRazorpayPayment } from '../services/eventApi'
+import { createCashfreeOrder, verifyCashfreePayment } from '../services/eventApi'
 import { superAdminApiService } from '../services/adminApi'
 
 interface EventRegisterProps {
@@ -45,28 +45,27 @@ const EventRegister: React.FC<EventRegisterProps> = ({ event, user }) => {
         setError('Please select an admin')
         return
       }
-      
       setIsPaying(true)
       try {
-        // 1. Create Razorpay order
-        const { data } = await createRazorpayOrder(event.id, selectedAdminId)
+        // 1. Create Cashfree order
+        const { data } = await createCashfreeOrder(event.id, selectedAdminId)
         if (!data.success) throw new Error('Order creation failed')
         const order = data.order
-
-        // 2. Open Razorpay modal
-        const options = {
-          key: import.meta.env.VITE_RAZORPAY_KEY_ID,
-          amount: order.amount,
-          currency: order.currency,
-          name: event.title,
-          description: `Registration for ${event.title}`,
-          order_id: order.id,
-          handler: async function (response: any) {
+        // 2. Use Cashfree Drop-in modal (v4)
+        const cashfree = (window as any).Cashfree
+        if (!cashfree) {
+          setError('Cashfree SDK not loaded')
+          setIsPaying(false)
+          return
+        }
+        cashfree.checkout({
+          paymentSessionId: order.payment_session_id, // v4 uses payment_session_id
+          redirectTarget: '_self',
+          onSuccess: async (paymentData: any) => {
             // 3. Verify payment
-            const verifyRes = await verifyRazorpayPayment(event.id, {
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_signature: response.razorpay_signature,
+            const verifyRes = await verifyCashfreePayment(event.id, {
+              order_id: order.order_id,
+              payment_id: paymentData.payment_id,
               adminId: selectedAdminId
             })
             if (verifyRes.data.success) {
@@ -76,14 +75,11 @@ const EventRegister: React.FC<EventRegisterProps> = ({ event, user }) => {
             }
             setIsPaying(false)
           },
-          prefill: {
-            name: user.fullName,
-            email: user.email
-          },
-          theme: { color: '#f97316' } // Orange theme
-        }
-        const rzp = new (window as any).Razorpay(options)
-        rzp.open()
+          onFailure: (err: any) => {
+            setError('Payment failed: ' + (err.message || 'Unknown error'))
+            setIsPaying(false)
+          }
+        })
       } catch (err: any) {
         setError('Payment failed: ' + (err.message || 'Unknown error'))
         setIsPaying(false)

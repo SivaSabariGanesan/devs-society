@@ -10,6 +10,7 @@ import { eventsAPI } from '../services/api'
 import { eventFormAPI } from '../services/eventFormApi'
 import EventFormViewer from '../components/EventFormViewer'
 import type { Event } from '../services/api'
+import { createCashfreeOrder, verifyCashfreePayment } from '../services/eventApi'
 
 declare global {
   interface Window {
@@ -292,109 +293,71 @@ export function Events() {
     setPaymentError('')
 
     try {
-      // Create Razorpay order
-      const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5050/api'
-      const orderResponse = await fetch(`${API_BASE}/events/${event.id}/razorpay-order`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('authToken')}`
-        },
-        body: JSON.stringify({
-          adminId: adminId || undefined
-        })
-      })
-
-      const orderData = await orderResponse.json()
-      if (!orderData.success) {
-        throw new Error(orderData.message || 'Failed to create payment order')
+      // Create Cashfree order
+      const { data } = await createCashfreeOrder(event.id, adminId || '')
+      if (!data.success) throw new Error(data.message || 'Failed to create payment order')
+      const order = data.order
+      // Open Cashfree Drop-in modal
+      const cashfree = (window as any).Cashfree
+      if (!cashfree) {
+        setPaymentError('Cashfree SDK not loaded')
+        setPaymentProcessing(false)
+        return
       }
-
-      // Initialize Razorpay
-      const options = {
-        key: 'rzp_test_RVKFS8WX756Anx',
-        amount: orderData.order.amount,
-        currency: orderData.order.currency,
-        name: event.title,
-        description: `Registration for ${event.title}`,
-        order_id: orderData.order.id,
-        handler: async function (response: any) {
-          try {
-            // Verify payment
-            const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5050/api'
-            const verifyResponse = await fetch(`${API_BASE}/events/${event.id}/verify-payment`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${localStorage.getItem('authToken')}`
-              },
-              body: JSON.stringify({
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_signature: response.razorpay_signature,
-                adminId: adminId || undefined
-              })
-            })
-
-            const verifyData = await verifyResponse.json()
-            if (verifyData.success) {
-              // Refresh the specific event data to get updated attendee count
-              try {
-                const eventResponse = await eventsAPI.getEvent(event.id)
-                if (eventResponse.success) {
-                  // Update local state with fresh event data
-                  setEvents(prev => prev.map(e => 
-                    e.id === event.id 
-                      ? { 
-                          ...eventResponse.event, 
-                          isRegistered: true, 
-                          registrationStatus: 'registered',
-                          priceInfo: e.priceInfo // Preserve pricing info
-                        }
-                      : e
-                  ))
-                } else {
-                  // Fallback: just update registration status
-                  setEvents(prev => prev.map(e => 
-                    e.id === event.id 
-                      ? { ...e, isRegistered: true, registrationStatus: 'registered' }
-                      : e
-                  ))
-                }
-              } catch (refreshError) {
-                console.error('Failed to refresh event data:', refreshError)
-                // Fallback: just update registration status
+      cashfree.checkout({
+        paymentSessionId: order.payment_session_id,
+        redirectTarget: '_self',
+        onSuccess: async (paymentData: any) => {
+          // Verify payment
+          const verifyRes = await verifyCashfreePayment(event.id, {
+            order_id: order.order_id,
+            payment_id: paymentData.payment_id,
+            adminId: adminId || ''
+          })
+          if (verifyRes.data.success) {
+            // Refresh the specific event data to get updated attendee count
+            try {
+              const eventResponse = await eventsAPI.getEvent(event.id)
+              if (eventResponse.success) {
+                setEvents(prev => prev.map(e => 
+                  e.id === event.id 
+                    ? { 
+                        ...eventResponse.event, 
+                        isRegistered: true, 
+                        registrationStatus: 'registered',
+                        priceInfo: e.priceInfo // Preserve pricing info
+                      }
+                    : e
+                ))
+              } else {
                 setEvents(prev => prev.map(e => 
                   e.id === event.id 
                     ? { ...e, isRegistered: true, registrationStatus: 'registered' }
                     : e
                 ))
               }
-              setShowAdminSelection(false)
-              setEventForPayment(null)
-              setSelectedAdminId('')
-              // Show success message
-              alert('Payment successful! Registration confirmed. Check your email for details.')
-            } else {
-              setPaymentError('Payment verification failed. Please contact support.')
+            } catch (refreshError) {
+              setEvents(prev => prev.map(e => 
+                e.id === event.id 
+                  ? { ...e, isRegistered: true, registrationStatus: 'registered' }
+                  : e
+              ))
             }
-          } catch (error) {
-            console.error('Payment verification error:', error)
+            setShowAdminSelection(false)
+            setEventForPayment(null)
+            setSelectedAdminId('')
+            alert('Payment successful! Registration confirmed. Check your email for details.')
+          } else {
             setPaymentError('Payment verification failed. Please contact support.')
           }
           setPaymentProcessing(false)
         },
-        prefill: {
-          name: user.fullName,
-          email: user.email
-        },
-        theme: { color: '#f97316' }
-      }
-
-      const rzp = new window.Razorpay(options)
-      rzp.open()
+        onFailure: (err: any) => {
+          setPaymentError('Payment failed: ' + (err.message || 'Unknown error'))
+          setPaymentProcessing(false)
+        }
+      })
     } catch (error: any) {
-      console.error('Payment error:', error)
       setPaymentError(error.message || 'Payment failed. Please try again.')
       setPaymentProcessing(false)
     }
@@ -405,7 +368,6 @@ export function Events() {
       setPaymentError('Please select an admin')
       return
     }
-
     await handlePayment(eventForPayment, selectedAdminId)
   }
 

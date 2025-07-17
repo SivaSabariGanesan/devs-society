@@ -29,7 +29,7 @@ const RefundPolicy: React.FC = () => (
       <h2 className="text-xl font-semibold mb-2">3. Exceptional Cases</h2>
       <p>
         In the rare case of a verified technical error (e.g., duplicate payment), you may contact us within 3 days of the transaction.
-        Any such cases will be reviewed at our sole discretion. Refunds, if granted, will be processed in accordance with Razorpay’s policies.
+        Any such cases will be reviewed at our sole discretion. Refunds, if granted, will be processed in accordance with Cashfree’s policies.
       </p>
     </section>
 
