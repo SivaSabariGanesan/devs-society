@@ -15,6 +15,8 @@ import { createCashfreeOrder, verifyCashfreePayment } from '../services/eventApi
 declare global {
   interface Window {
     Razorpay: any
+    Cashfree: any // Add this line
+    eventDebug: any // Add this line
   }
 }
 
@@ -24,6 +26,25 @@ interface EventWithRegistration extends Event {
 }
 
 export function Events() {
+  // Dynamically load Cashfree SDK if not already loaded
+  const [cashfreeLoaded, setCashfreeLoaded] = useState(false);
+  useEffect(() => {
+    if (!(window as any).Cashfree) {
+      const script = document.createElement('script');
+      script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+      script.async = true;
+      script.onload = () => {
+        setCashfreeLoaded(true);
+      };
+      script.onerror = () => {
+        console.error('Failed to load Cashfree SDK');
+      };
+      document.body.appendChild(script);
+    } else {
+      setCashfreeLoaded(true);
+    }
+  }, []);
+
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const [events, setEvents] = useState<EventWithRegistration[]>([])
@@ -292,71 +313,100 @@ export function Events() {
     setPaymentProcessing(true)
     setPaymentError('')
 
+    // Ensure SDK is loaded and function exists
+    if (!cashfreeLoaded || !(window as any).Cashfree || typeof (window as any).Cashfree !== 'function') {
+      setPaymentError('Cashfree SDK not loaded or not available');
+      setPaymentProcessing(false);
+      // Debug log
+      console.error('Cashfree global:', (window as any).Cashfree);
+      return;
+    }
+
     try {
       // Create Cashfree order
       const { data } = await createCashfreeOrder(event.id, adminId || '')
       if (!data.success) throw new Error(data.message || 'Failed to create payment order')
       const order = data.order
-      // Open Cashfree Drop-in modal
-      const cashfree = (window as any).Cashfree
-      if (!cashfree) {
-        setPaymentError('Cashfree SDK not loaded')
-        setPaymentProcessing(false)
-        return
+      // Get Cashfree API object
+      const cashfreeApi = (window as any).Cashfree({ mode: 'sandbox' }); // Use 'sandbox' to match backend
+      if (!cashfreeApi || typeof cashfreeApi.checkout !== 'function') {
+        setPaymentError('Cashfree API not available or checkout not a function');
+        setPaymentProcessing(false);
+        console.error('Cashfree API:', cashfreeApi);
+        return;
       }
-      cashfree.checkout({
+      const checkoutOptions = {
         paymentSessionId: order.payment_session_id,
         redirectTarget: '_self',
-        onSuccess: async (paymentData: any) => {
-          // Verify payment
-          const verifyRes = await verifyCashfreePayment(event.id, {
-            order_id: order.order_id,
-            payment_id: paymentData.payment_id,
-            adminId: adminId || ''
-          })
-          if (verifyRes.data.success) {
-            // Refresh the specific event data to get updated attendee count
-            try {
-              const eventResponse = await eventsAPI.getEvent(event.id)
-              if (eventResponse.success) {
-                setEvents(prev => prev.map(e => 
-                  e.id === event.id 
-                    ? { 
-                        ...eventResponse.event, 
-                        isRegistered: true, 
-                        registrationStatus: 'registered',
-                        priceInfo: e.priceInfo // Preserve pricing info
-                      }
-                    : e
-                ))
-              } else {
-                setEvents(prev => prev.map(e => 
-                  e.id === event.id 
+      }
+      // Debug logs for payment session
+      console.log('order:', order);
+      console.log('paymentSessionId:', order.payment_session_id);
+      cashfreeApi.checkout(checkoutOptions)
+        .then(async (result: any) => {
+          if (result.error) {
+            setPaymentError(result.error.message || 'Payment failed')
+            setPaymentProcessing(false)
+            return
+          }
+          if (result.redirect) {
+            // Redirection handled by SDK
+            setPaymentProcessing(false)
+            return
+          }
+          // If payment is successful and not redirected, verify payment
+          if (result.paymentDetails && result.paymentDetails.payment_id) {
+            const verifyRes = await verifyCashfreePayment(event.id, {
+              order_id: order.order_id,
+              payment_id: result.paymentDetails.payment_id,
+              adminId: adminId || ''
+            })
+            if (verifyRes.data.success)
+              try {
+                const eventResponse = await eventsAPI.getEvent(event.id)
+                // Persistent debug log
+                window.eventDebug = eventResponse;
+                console.log('eventResponse after payment:', eventResponse);
+                // Optionally, show an alert for debugging
+                if (!eventResponse.event?.isRegistered) {
+                  alert('Debug: eventResponse after payment does not include isRegistered=true. Check backend response.');
+                }
+                if (eventResponse.success) {
+                  setEvents(prev => prev.map(e =>
+                    e.id === event.id
+                      ? {
+                          ...eventResponse.event,
+                          isRegistered: true,
+                          registrationStatus: 'registered',
+                          priceInfo: e.priceInfo // Preserve pricing info
+                        }
+                      : e
+                  ))
+                } else {
+                  setEvents(prev => prev.map(e =>
+                    e.id === event.id
+                      ? { ...e, isRegistered: true, registrationStatus: 'registered' }
+                      : e
+                  ))
+                }
+              } catch (refreshError) {
+                setEvents(prev => prev.map(e =>
+                  e.id === event.id
                     ? { ...e, isRegistered: true, registrationStatus: 'registered' }
                     : e
                 ))
               }
-            } catch (refreshError) {
-              setEvents(prev => prev.map(e => 
-                e.id === event.id 
-                  ? { ...e, isRegistered: true, registrationStatus: 'registered' }
-                  : e
-              ))
-            }
             setShowAdminSelection(false)
             setEventForPayment(null)
             setSelectedAdminId('')
             alert('Payment successful! Registration confirmed. Check your email for details.')
-          } else {
-            setPaymentError('Payment verification failed. Please contact support.')
           }
           setPaymentProcessing(false)
-        },
-        onFailure: (err: any) => {
+        })
+        .catch((err: any) => {
           setPaymentError('Payment failed: ' + (err.message || 'Unknown error'))
           setPaymentProcessing(false)
-        }
-      })
+        })
     } catch (error: any) {
       setPaymentError(error.message || 'Payment failed. Please try again.')
       setPaymentProcessing(false)
