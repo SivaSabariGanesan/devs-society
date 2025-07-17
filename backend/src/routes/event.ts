@@ -9,8 +9,8 @@ const AdminService = require('../services/adminService')
 
 // Cashfree credentials from environment
 const CF_ENV = process.env.CASHFREE_ENV || 'SANDBOX' // 'PROD' or 'SANDBOX'
-const CF_CLIENT_ID = CF_ENV === 'PROD' ? process.env.CASHFREE_CLIENT_ID_PROD : process.env.CASHFREE_CLIENT_ID_SANDBOX
-const CF_CLIENT_SECRET = CF_ENV === 'PROD' ? process.env.CASHFREE_CLIENT_SECRET_PROD : process.env.CASHFREE_CLIENT_SECRET_SANDBOX
+const CF_CLIENT_ID = process.env.CASHFREE_CLIENT_ID;
+const CF_CLIENT_SECRET = process.env.CASHFREE_CLIENT_SECRET;
 const CF_BASE_URL = CF_ENV === 'PROD' ? 'https://api.cashfree.com/api/v3' : 'https://test.cashfree.com/api/v3'
 
 // Create Cashfree order for event registration
@@ -66,7 +66,7 @@ router.post('/:id/cashfree-order', auth, async (req: any, res: any) => {
     const cfResp = await axios.post(
       `${CF_BASE_URL}/orders`,
       orderPayload,
-      { headers: { 'Content-Type': 'application/json', 'x-client-id':"TEST10695557b162a962e291f97797fc75559601", 'x-client-secret': "cfsk_ma_test_cb5d78ae44f332d749fe31de7bec783b_f56da971" } }
+      { headers: { 'Content-Type': 'application/json', 'x-client-id': CF_CLIENT_ID, 'x-client-secret': CF_CLIENT_SECRET } }
     )
     res.json({ success: true, order: cfResp.data, event: { id: event.id, title: event.title, amount } })
   } catch (error: any) {
