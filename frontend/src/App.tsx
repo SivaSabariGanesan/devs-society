@@ -26,7 +26,7 @@ import PaymentSuccess from './pages/payment-success';
 
 function AppContent() {
   const location = useLocation();
-  const hideFooter = location.pathname === '/developers';
+  const hideFooter = location.pathname === '/developers' || location.pathname.startsWith('/superadmin');
   
   return (
     <div className="App min-h-screen bg-black text-white flex flex-col">

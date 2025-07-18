@@ -112,6 +112,11 @@ class EventService {
   // Create a new event
   async createEvent(eventData: CreateEventData): Promise<IEvent> {
     try {
+      // Validate required organizer data
+      if (!eventData.organizer || !eventData.organizer.adminId || !eventData.organizer.name || !eventData.organizer.contact) {
+        throw new Error('Organizer information is required (adminId, name, and contact)')
+      }
+
       // Temporary solution: Store paid event info in description until database is fixed
       let description = eventData.description
       if (eventData.isPaid && eventData.price) {
@@ -462,26 +467,32 @@ class EventService {
     try {
       // Check if user can register
       const canRegister = await this.canUserRegister(eventId, userId)
+      console.log('registerForEventWithPayment - canRegister:', canRegister);
       if (!canRegister.canRegister) {
         throw new Error(canRegister.reason)
       }
 
-      // Check if registration already exists
-      const { data: existingReg, error: checkError } = await this.supabase
+      // Check if registration already exists - use maybeSingle() to avoid errors
+      const { data: existingRegs, error: checkError } = await this.supabase
         .from('event_registrations')
         .select('*')
         .eq('event_id', eventId)
         .eq('user_id', userId)
-        .single()
 
-      if (checkError && checkError.code !== 'PGRST116') {
+      console.log('registerForEventWithPayment - existingRegs:', existingRegs, 'error:', checkError);
+
+      if (checkError) {
         handleSupabaseError(checkError, 'registerForEventWithPayment')
       }
+
+      const existingReg = existingRegs && existingRegs.length > 0 ? existingRegs[0] : null;
+      console.log('registerForEventWithPayment - existingReg found:', !!existingReg);
 
       let data
       let error
 
       if (existingReg) {
+        console.log('registerForEventWithPayment - updating existing registration:', existingReg.id);
         // Update existing registration with payment info
         const { data: updateData, error: updateError } = await this.supabase
           .from('event_registrations')
@@ -501,6 +512,7 @@ class EventService {
         data = updateData
         error = updateError
       } else {
+        console.log('registerForEventWithPayment - creating new registration');
         // Create new registration with payment info
         const { data: insertData, error: insertError } = await this.supabase
           .from('event_registrations')
@@ -521,8 +533,48 @@ class EventService {
         error = insertError
       }
 
+      console.log('registerForEventWithPayment - final data:', data, 'error:', error);
+
       if (error) {
-        handleSupabaseError(error, 'registerForEventWithPayment')
+        // Handle duplicate key error specifically
+        if (error.code === '23505') {
+          console.log('registerForEventWithPayment - duplicate key detected, trying to update existing registration');
+          // Try to get the existing registration and update it
+          const { data: existingData, error: existingError } = await this.supabase
+            .from('event_registrations')
+            .select('*')
+            .eq('event_id', eventId)
+            .eq('user_id', userId)
+            .single()
+
+          if (existingError) {
+            handleSupabaseError(existingError, 'registerForEventWithPayment')
+          }
+
+          // Update the existing registration
+          const { data: updateData, error: updateError } = await this.supabase
+            .from('event_registrations')
+            .update({ 
+              status: canRegister.status || 'confirmed',
+              payment_verified: paymentInfo.verified,
+              payment_id: paymentInfo.paymentId,
+              payment_amount: paymentInfo.amount,
+              payment_currency: paymentInfo.currency,
+              payment_timestamp: new Date().toISOString(),
+              updated_at: new Date().toISOString()
+            })
+            .eq('id', existingData.id)
+            .select()
+            .single()
+
+          if (updateError) {
+            handleSupabaseError(updateError, 'registerForEventWithPayment')
+          }
+
+          return this.mapDbRegistrationToRegistration(updateData)
+        } else {
+          handleSupabaseError(error, 'registerForEventWithPayment')
+        }
       }
 
       return this.mapDbRegistrationToRegistration(data)
@@ -613,6 +665,117 @@ class EventService {
       return this.mapDbRegistrationToRegistration(data)
     } catch (error) {
       console.error('Error getting registration by ID:', error)
+      throw error
+    }
+  }
+
+  // Get user registration for specific event
+  async getUserRegistrationForEvent(eventId: string, userId: string): Promise<IEventRegistration | null> {
+    try {
+      const { data, error } = await this.supabase
+        .from('event_registrations')
+        .select('*')
+        .eq('event_id', eventId)
+        .eq('user_id', userId)
+        .single()
+
+      if (error) {
+        if (error.code === 'PGRST116') {
+          return null
+        }
+        handleSupabaseError(error, 'getUserRegistrationForEvent')
+      }
+
+      return this.mapDbRegistrationToRegistration(data)
+    } catch (error) {
+      console.error('Error getting user registration for event:', error)
+      throw error
+    }
+  }
+
+  // Update registration payment information
+  async updateRegistrationPayment(
+    eventId: string, 
+    userId: string, 
+    paymentInfo: {
+      paymentId: string
+      amount: number
+      currency: string
+      verified: boolean
+    }
+  ): Promise<IEventRegistration> {
+    try {
+      const { data, error } = await this.supabase
+        .from('event_registrations')
+        .update({ 
+          payment_verified: paymentInfo.verified,
+          payment_id: paymentInfo.paymentId,
+          payment_amount: paymentInfo.amount,
+          payment_currency: paymentInfo.currency,
+          payment_timestamp: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        })
+        .eq('event_id', eventId)
+        .eq('user_id', userId)
+        .select()
+        .single()
+
+      if (error) {
+        handleSupabaseError(error, 'updateRegistrationPayment')
+      }
+
+      return this.mapDbRegistrationToRegistration(data)
+    } catch (error) {
+      console.error('Error updating registration payment:', error)
+      throw error
+    }
+  }
+
+  // Upsert registration - create or update registration with payment info
+  async upsertRegistrationWithPayment(
+    eventId: string, 
+    userId: string, 
+    paymentInfo: {
+      paymentId: string
+      amount: number
+      currency: string
+      verified: boolean
+    }
+  ): Promise<IEventRegistration> {
+    try {
+      // Check if user can register
+      const canRegister = await this.canUserRegister(eventId, userId)
+      if (!canRegister.canRegister) {
+        throw new Error(canRegister.reason)
+      }
+
+      // Use upsert operation to handle both insert and update
+      const { data, error } = await this.supabase
+        .from('event_registrations')
+        .upsert({
+          event_id: eventId,
+          user_id: userId,
+          status: canRegister.status || 'confirmed',
+          payment_verified: paymentInfo.verified,
+          payment_id: paymentInfo.paymentId,
+          payment_amount: paymentInfo.amount,
+          payment_currency: paymentInfo.currency,
+          payment_timestamp: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        }, {
+          onConflict: 'event_id,user_id',
+          ignoreDuplicates: false
+        })
+        .select()
+        .single()
+
+      if (error) {
+        handleSupabaseError(error, 'upsertRegistrationWithPayment')
+      }
+
+      return this.mapDbRegistrationToRegistration(data)
+    } catch (error) {
+      console.error('Error upserting registration with payment:', error)
       throw error
     }
   }

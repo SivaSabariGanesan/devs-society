@@ -51,8 +51,10 @@ const EventRegister: React.FC<EventRegisterProps> = ({ event, user }) => {
         const { data } = await createCashfreeOrder(event.id, selectedAdminId)
         if (!data.success) throw new Error('Order creation failed')
         const order = data.order
-        // 2. Use Cashfree Drop-in modal (v4)
-        const cashfree = (window as any).Cashfree
+        // 2. Use Cashfree Drop-in modal (v4) - Auto-detect mode
+        const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        const cashfreeMode = isLocalhost ? 'sandbox' : 'production';
+        const cashfree = (window as any).Cashfree({ mode: cashfreeMode })
         if (!cashfree) {
           setError('Cashfree SDK not loaded')
           setIsPaying(false)
@@ -62,20 +64,14 @@ const EventRegister: React.FC<EventRegisterProps> = ({ event, user }) => {
           paymentSessionId: order.payment_session_id, // v4 uses payment_session_id
           redirectTarget: '_self',
           onSuccess: async (paymentData: any) => {
-            // 3. Verify payment
-            const verifyRes = await verifyCashfreePayment(event.id, {
-              order_id: order.order_id,
-              payment_id: paymentData.payment_id,
-              adminId: selectedAdminId
-            })
-            if (verifyRes.data.success) {
-              setConfirmation('Payment successful! Registration confirmed. Check your email for details.')
-            } else {
-              setError('Payment verification failed. Please contact support.')
-            }
-            setIsPaying(false)
+            console.log('Cashfree payment success data:', paymentData);
+            // Handle case where payment_id might not be available
+            const paymentId = paymentData?.payment_id || paymentData?.cf_payment_id || '';
+            // Redirect to payment-success page with real IDs
+            window.location.href = `/payment-success?order_id=${order.order_id}&payment_id=${paymentId}&event_id=${event.id}&admin_id=${selectedAdminId}`;
           },
           onFailure: (err: any) => {
+            console.error('Cashfree payment failure:', err);
             setError('Payment failed: ' + (err.message || 'Unknown error'))
             setIsPaying(false)
           }

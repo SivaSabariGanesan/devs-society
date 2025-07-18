@@ -63,11 +63,38 @@ export function MemberCard() {
     }
   }
 
+  // Refresh event registrations (can be called from other components)
+  const refreshEventRegistrations = async () => {
+    await fetchEventRegistrations()
+  }
+
+  // Add event to calendar
+  const addEventToCalendar = (eventTitle: string, eventDate: string) => {
+    const startDate = new Date(eventDate)
+    const endDate = new Date(startDate.getTime() + 2 * 60 * 60 * 1000) // Assume 2 hour duration
+    
+    const googleCalendarUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(eventTitle)}&dates=${startDate.toISOString().replace(/[-:]/g, '').split('.')[0]}Z/${endDate.toISOString().replace(/[-:]/g, '').split('.')[0]}Z&details=${encodeURIComponent(`DEVS Society Event: ${eventTitle}`)}&location=${encodeURIComponent('DEVS Society Event')}`
+    
+    window.open(googleCalendarUrl, '_blank')
+  }
+
   useEffect(() => {
     if (!user) return
 
     // Fetch event registrations first, then generate QR code
     fetchEventRegistrations()
+  }, [user])
+
+  // Refresh event registrations when the page becomes visible (user returns from payment)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden && user) {
+        fetchEventRegistrations()
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
   }, [user])
 
   useEffect(() => {
@@ -555,6 +582,75 @@ export function MemberCard() {
                                 Dashboard
                               </Button>
                             </Link>
+                          </div>
+                        </div>
+
+                        {/* Event Registrations */}
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between">
+                            <h3 className="text-lg font-semibold text-green-400 flex items-center gap-2">
+                              <CalendarIcon className="h-5 w-5" />
+                              Event Registrations
+                            </h3>
+                            <Button 
+                              variant="outline" 
+                              size="sm"
+                              onClick={refreshEventRegistrations}
+                              disabled={isLoadingEvents}
+                              className="border-green-500/50 text-green-400 hover:bg-green-500/10 text-xs"
+                            >
+                              <div className={`w-3 h-3 border border-green-400 border-t-transparent rounded-full ${isLoadingEvents ? 'animate-spin' : ''}`}></div>
+                              <span className="ml-1">Refresh</span>
+                            </Button>
+                          </div>
+                          
+                          <div className="p-4 rounded-lg bg-gradient-to-r from-green-500/10 to-emerald-500/10 border border-green-500/20">
+                            {isLoadingEvents ? (
+                              <div className="text-center py-4">
+                                <div className="w-6 h-6 border-2 border-green-400 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
+                                <p className="text-green-300 text-sm">Loading registrations...</p>
+                              </div>
+                            ) : eventRegistrations.length > 0 ? (
+                              <div className="space-y-3">
+                                {eventRegistrations.map((registration, index) => (
+                                  <div key={index} className="flex items-center justify-between p-3 bg-white/5 rounded-lg border border-green-500/20">
+                                    <div className="flex-1">
+                                      <h4 className="text-white font-medium text-sm">{registration.eventTitle}</h4>
+                                      <p className="text-green-300 text-xs">{new Date(registration.eventDate).toLocaleDateString()}</p>
+                                      <div className="flex items-center gap-2 mt-1">
+                                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                                          registration.registrationStatus === 'registered' 
+                                            ? 'bg-green-500/20 text-green-300 border border-green-500/30'
+                                            : 'bg-yellow-500/20 text-yellow-300 border border-yellow-500/30'
+                                        }`}>
+                                          {registration.registrationStatus === 'registered' ? 'Confirmed' : registration.registrationStatus}
+                                        </span>
+                                        {registration.isPaid && (
+                                          <span className="px-2 py-1 rounded-full text-xs font-medium bg-orange-500/20 text-orange-300 border border-orange-500/30">
+                                            Paid
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => addEventToCalendar(registration.eventTitle, registration.eventDate)}
+                                      className="border-blue-500/50 text-blue-400 hover:bg-blue-500/10 text-xs ml-2"
+                                    >
+                                      <CalendarIcon className="h-3 w-3 mr-1" />
+                                      Add
+                                    </Button>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="text-center py-4">
+                                <CalendarIcon className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+                                <p className="text-gray-400 text-sm">No event registrations yet</p>
+                                <p className="text-gray-500 text-xs mt-1">Register for events to see them here</p>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>

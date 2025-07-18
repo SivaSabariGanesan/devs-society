@@ -47,13 +47,34 @@ export const verifyCashfreePayment = async (eventId: string, paymentData: {
   }
 }
 
-// Verify Cashfree payment by order_id only (for /payment-success page)
-export const verifyCashfreePaymentByOrderId = async (order_id: string) => {
+// Verify Cashfree payment by order id (for payment-success page)
+export const verifyCashfreePaymentByOrderId = async (eventId: string, order_id: string, payment_id: string, adminId: string) => {
+  if (!order_id || !adminId) {
+    throw new Error('Missing required payment verification fields: order_id or adminId');
+  }
   try {
-    const response = await eventApi.post(`/verify-payment-by-order`, { order_id });
+    const payload = { order_id, payment_id, adminId };
+    console.log('Verifying Cashfree payment with payload:', payload);
+    const response = await eventApi.post(`/${eventId}/verify-payment`, payload);
     return response;
   } catch (error) {
     console.error('Error verifying Cashfree payment by order_id:', error);
+    throw error;
+  }
+}
+
+// Fallback verification by order ID only (when payment_id is missing)
+export const verifyCashfreePaymentByOrderOnly = async (order_id: string, event_id: string, admin_id: string) => {
+  if (!order_id || !event_id || !admin_id) {
+    throw new Error('Missing required payment verification fields: order_id, event_id, or admin_id');
+  }
+  try {
+    const payload = { order_id, event_id, admin_id };
+    console.log('Fallback verification with payload:', payload);
+    const response = await eventApi.post('/verify-payment-by-order', payload);
+    return response;
+  } catch (error) {
+    console.error('Error in fallback payment verification:', error);
     throw error;
   }
 }

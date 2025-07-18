@@ -72,13 +72,28 @@ class UserService {
       // Get all active admins for the college
       const admins = await AdminService.getAdminsByCollege(collegeId, true)
       
-      // Find admin with matching batch year
-      const admin = admins.find((a: any) => a.batchYear?.toString() === batchYear)
+      console.log('validateBatchYearAssignment - collegeId:', collegeId, 'batchYear:', batchYear)
+      console.log('validateBatchYearAssignment - available admins:', admins.map((a: any) => ({ 
+        id: a.id, 
+        fullName: a.fullName, 
+        batchYear: a.batchYear,
+        batchYearType: typeof a.batchYear,
+        assignedCollege: a.assignedCollege?.id 
+      })))
+      
+      // Find admin with matching batch year (convert both to strings for comparison)
+      const admin = admins.find((a: any) => {
+        const adminBatchYear = a.batchYear?.toString()
+        const requestedBatchYear = batchYear.toString()
+        console.log('Comparing batch years:', { adminBatchYear, requestedBatchYear, match: adminBatchYear === requestedBatchYear })
+        return adminBatchYear === requestedBatchYear
+      })
       
       if (!admin) {
+        const availableYears = admins.map((a: any) => a.batchYear?.toString()).filter(Boolean)
         return {
           valid: false,
-          error: `No active admin found for batch year ${batchYear} at this college`
+          error: `No active admin found for batch year ${batchYear} at this college. Available batch years: ${availableYears.join(', ')}`
         }
       }
       
@@ -104,11 +119,24 @@ class UserService {
       // Get all active admins for the college
       const admins = await AdminService.getAdminsByCollege(collegeId, true)
       
+      console.log('getAvailableBatchYears - collegeId:', collegeId)
+      console.log('getAvailableBatchYears - admins found:', admins.length)
+      console.log('getAvailableBatchYears - admin details:', admins.map((a: any) => ({
+        id: a.id,
+        fullName: a.fullName,
+        batchYear: a.batchYear,
+        batchYearType: typeof a.batchYear,
+        assignedCollege: a.assignedCollege?.id
+      })))
+      
       // Return available batch years with admin names
-      return admins.map((admin: any) => ({
-        year: admin.batchYear?.toString() || '',
-        adminName: admin.fullName
+      const availableBatches = admins.map((a: any) => ({
+        year: a.batchYear?.toString() || '',
+        adminName: a.fullName
       })).filter((batch: { year: string; adminName: string }) => batch.year)
+      
+      console.log('getAvailableBatchYears - available batches:', availableBatches)
+      return availableBatches
     } catch (error) {
       console.error('Error getting available batch years:', error)
       return []

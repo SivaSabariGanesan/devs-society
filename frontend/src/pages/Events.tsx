@@ -328,7 +328,10 @@ export function Events() {
       if (!data.success) throw new Error(data.message || 'Failed to create payment order')
       const order = data.order
       // Get Cashfree API object
-      const cashfreeApi = (window as any).Cashfree({ mode: 'sandbox' }); // Use 'sandbox' to match backend
+      // Determine mode based on environment - check if we're on localhost
+      const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const cashfreeMode = isLocalhost ? 'sandbox' : 'production';
+      const cashfreeApi = (window as any).Cashfree({ mode: cashfreeMode });
       if (!cashfreeApi || typeof cashfreeApi.checkout !== 'function') {
         setPaymentError('Cashfree API not available or checkout not a function');
         setPaymentProcessing(false);
@@ -355,10 +358,11 @@ export function Events() {
             return
           }
           // If payment is successful and not redirected, verify payment
-          if (result.paymentDetails && result.paymentDetails.payment_id) {
+          const paymentId = result.paymentDetails?.payment_id || result.paymentDetails?.cf_payment_id || '';
+          if (result.paymentDetails) {
             const verifyRes = await verifyCashfreePayment(event.id, {
               order_id: order.order_id,
-              payment_id: result.paymentDetails.payment_id,
+              payment_id: paymentId,
               adminId: adminId || ''
             })
             if (verifyRes.data.success)
@@ -444,6 +448,10 @@ export function Events() {
         return 'Waitlisted'
       case 'cancelled':
         return 'Cancelled'
+      case 'payment_pending':
+        return 'Payment Pending'
+      case 'payment_failed':
+        return 'Payment Failed'
       default:
         return 'Not Registered'
     }
@@ -457,6 +465,10 @@ export function Events() {
       case 'waitlisted':
         return 'text-yellow-400'
       case 'cancelled':
+        return 'text-red-400'
+      case 'payment_pending':
+        return 'text-yellow-400'
+      case 'payment_failed':
         return 'text-red-400'
       default:
         return 'text-gray-400'

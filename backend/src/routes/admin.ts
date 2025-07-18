@@ -831,4 +831,58 @@ router.post('/scan-qr', [
   }
 })
 
+// @route   POST /api/admin/test-batch-validation
+// @desc    Debug endpoint to test batch year validation
+// @access  Public (for debugging)
+router.post('/test-batch-validation', async (req, res) => {
+  try {
+    const { collegeId, batchYear } = req.body;
+    
+    if (!collegeId || !batchYear) {
+      return res.status(400).json({
+        success: false,
+        message: 'collegeId and batchYear are required'
+      });
+    }
+
+    // Import services
+    const UserService = require('../services/userService').default;
+    const AdminService = require('../services/adminService').default;
+    
+    // Get admins for the college
+    const admins = await AdminService.getAdminsByCollege(collegeId, true);
+    
+    // Test validation
+    const validation = await UserService.validateBatchYearAssignment(collegeId, batchYear);
+    
+    // Get available batch years
+    const availableBatches = await UserService.getAvailableBatchYears(collegeId);
+    
+    res.json({
+      success: true,
+      data: {
+        collegeId,
+        batchYear,
+        validation,
+        availableBatches,
+        adminsFound: admins.length,
+        adminDetails: admins.map((a: any) => ({
+          id: a.id,
+          fullName: a.fullName,
+          batchYear: a.batchYear,
+          batchYearType: typeof a.batchYear,
+          assignedCollege: a.assignedCollege?.id
+        }))
+      }
+    });
+  } catch (error) {
+    console.error('Batch validation test error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Test failed',
+      error: error instanceof Error ? error.message : String(error)
+    });
+  }
+});
+
 export default router 
