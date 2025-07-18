@@ -30,7 +30,7 @@ const PORT = process.env.PORT || 5050;
 // Middleware
 app.use((0, helmet_1.default)());
 app.use((0, cors_1.default)({
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    origin: true, // Allow all origins
     credentials: true
 }));
 // app.use(limiter) // Disabled for development

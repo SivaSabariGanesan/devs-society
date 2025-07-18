@@ -9,21 +9,12 @@ const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const userService_1 = __importDefault(require("../services/userService"));
 const collegeService_1 = __importDefault(require("../services/collegeService"));
 const multer_1 = __importDefault(require("multer"));
-const path_1 = __importDefault(require("path"));
+const supabaseStorage_1 = __importDefault(require("../services/supabaseStorage"));
 const router = express_1.default.Router();
-// Configure multer for file uploads
-const storage = multer_1.default.diskStorage({
-    destination: (req, file, cb) => {
-        cb(null, 'uploads/photos/');
-    },
-    filename: (req, file, cb) => {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        cb(null, file.fieldname + '-' + uniqueSuffix + path_1.default.extname(file.originalname));
-    }
-});
+// Configure multer for file uploads (use memory storage for Supabase upload)
 const upload = (0, multer_1.default)({
-    storage,
-    limits: { fileSize: 2 * 1024 * 1024 }, // 2MB limit
+    storage: multer_1.default.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
     fileFilter: (req, file, cb) => {
         if (file.mimetype.startsWith('image/')) {
             cb(null, true);
@@ -42,7 +33,7 @@ router.post('/register', upload.single('photo'), [
     (0, express_validator_1.body)('phone').trim().isLength({ min: 10 }).withMessage('Phone number must be at least 10 characters'),
     (0, express_validator_1.body)('college').trim().isLength({ min: 2 }).withMessage('College name is required'),
     (0, express_validator_1.body)('batchYear').trim().notEmpty().withMessage('Batch year is required'),
-    (0, express_validator_1.body)('role').isIn(['core-member', 'board-member', 'special-member', 'other']).withMessage('Invalid role')
+    (0, express_validator_1.body)('role').isIn(['core-member', 'board-member', 'special-member', 'regular-member', 'other']).withMessage('Invalid role')
 ], async (req, res) => {
     try {
         const errors = (0, express_validator_1.validationResult)(req);
@@ -113,17 +104,43 @@ router.post('/register', upload.single('photo'), [
             batchYear,
             role: role || 'other'
         };
-        // Handle photo upload (optional)
+        // Create user first (without photo)
+        const user = await userService_1.default.createUser(userData);
+        // Handle photo upload after user creation (optional)
         if (req.file) {
             try {
-                userData.photoUrl = `/uploads/photos/${req.file.filename}`;
+                console.log('Photo upload received during registration:', req.file.originalname);
+                console.log('File size:', req.file.size, 'bytes');
+                console.log('File mimetype:', req.file.mimetype);
+                // Check if Supabase service role key is configured
+                if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+                    console.error('SUPABASE_SERVICE_ROLE_KEY not configured');
+                    // Continue without photo
+                    console.log('Continuing registration without photo due to missing service role key');
+                }
+                else {
+                    // Upload to Supabase storage with actual user ID
+                    const uploadResult = await supabaseStorage_1.default.uploadProfilePhoto(req.file.buffer, req.file.originalname, user.id);
+                    console.log('Registration upload result:', uploadResult);
+                    if (uploadResult.success && uploadResult.url) {
+                        // Update user with photo URL
+                        await userService_1.default.updateUser(user.id, { photoUrl: uploadResult.url });
+                        user.photoUrl = uploadResult.url;
+                        console.log('Photo URL updated for user:', uploadResult.url);
+                    }
+                    else {
+                        console.error('Registration upload failed:', uploadResult.error);
+                        // Continue without photo
+                        console.log('Continuing registration without photo due to upload failure');
+                    }
+                }
             }
             catch (uploadError) {
-                console.warn('Photo upload failed, continuing without photo:', uploadError);
-                // Continue registration without photo
+                console.error('Registration photo upload error:', uploadError);
+                // Continue without photo
+                console.log('Continuing registration without photo due to upload error');
             }
         }
-        const user = await userService_1.default.createUser(userData);
         // Generate JWT token
         const payload = {
             id: user.id,

@@ -11,14 +11,8 @@ const auth_1 = __importDefault(require("../middleware/auth"));
 const collegeService_1 = __importDefault(require("../services/collegeService"));
 const multer_1 = __importDefault(require("multer"));
 const supabaseStorage_1 = __importDefault(require("../services/supabaseStorage"));
-const Razorpay = require('razorpay');
-const nodemailer = require('nodemailer');
-const crypto = require('crypto');
+const axios_1 = __importDefault(require("axios"));
 const router = express_1.default.Router();
-const razorpay = new Razorpay({
-    key_id: process.env.RAZORPAY_KEY_ID || 'rzp_test_RVKFS8WX756Anx',
-    key_secret: process.env.RAZORPAY_KEY_SECRET || 'kpUZ6zd9t5q7VRM2c76xnqdo'
-});
 const upload = (0, multer_1.default)({
     storage: multer_1.default.memoryStorage(),
     limits: { fileSize: 5 * 1024 * 1024 },
@@ -27,6 +21,185 @@ const upload = (0, multer_1.default)({
             cb(null, true);
         else
             cb(new Error('Only image files are allowed'));
+    }
+});
+const rawEnv = process.env.CASHFREE_ENV;
+const CF_ENV = rawEnv === 'PROD' ? 'PROD' : 'SANDBOX';
+const CF_CREDENTIALS = {
+    SANDBOX: {
+        clientId: process.env.CASHFREE_SANDBOX_CLIENT_ID || '',
+        clientSecret: process.env.CASHFREE_SANDBOX_CLIENT_SECRET || '',
+    },
+    PROD: {
+        clientId: process.env.CASHFREE_PROD_CLIENT_ID || '',
+        clientSecret: process.env.CASHFREE_PROD_CLIENT_SECRET || '',
+    },
+};
+const CF_CLIENT_ID = CF_CREDENTIALS[CF_ENV].clientId;
+const CF_CLIENT_SECRET = CF_CREDENTIALS[CF_ENV].clientSecret;
+if (!CF_CLIENT_ID || !CF_CLIENT_SECRET) {
+    console.error('❌ Cashfree credentials not found for the selected environment!');
+    process.exit(1);
+}
+const CF_BASE_URL = CF_ENV === 'PROD' ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';
+const CF_ORDER_URL = `${CF_BASE_URL}/orders`;
+console.log('CF_CLIENT_ID:', CF_CLIENT_ID);
+console.log('CF_CLIENT_SECRET:', CF_CLIENT_SECRET);
+console.log('CF_BASE_URL:', CF_BASE_URL);
+console.log('CF_ORDER_URL:', CF_ORDER_URL);
+console.log('CF_ENV:', CF_ENV);
+// Create Cashfree order for event registration (PG v4)
+router.post('/:id/cashfree-order', auth_1.default, async (req, res) => {
+    try {
+        const { adminId } = req.body;
+        const eventId = req.params.id;
+        const userId = req.user.id;
+        // Get event details
+        const event = await eventService_1.default.findById(eventId);
+        if (!event)
+            return res.status(404).json({ success: false, message: 'Event not found' });
+        if (!event.isPaid)
+            return res.status(400).json({ success: false, message: 'This event is free' });
+        let amount = 0;
+        if (event.eventType === 'open-to-all' && event.adminPricing && event.adminPricing.length > 0) {
+            const adminPricing = event.adminPricing.find((p) => p.adminId === adminId);
+            if (!adminPricing)
+                return res.status(400).json({ success: false, message: 'Invalid admin selection' });
+            amount = adminPricing.amount;
+        }
+        else if (event.eventType === 'college-specific') {
+            amount = event.price;
+        }
+        else {
+            return res.status(400).json({ success: false, message: 'Invalid event pricing configuration' });
+        }
+        if (amount <= 0)
+            return res.status(400).json({ success: false, message: 'Invalid amount' });
+        // Get user details
+        const user = await userService_1.default.findById(userId);
+        if (!user)
+            return res.status(404).json({ success: false, message: 'User not found' });
+        // Create Cashfree order/session (v4)
+        const orderId = `evt_${eventId.slice(0, 8)}_${userId.slice(0, 8)}_${Date.now()}`;
+        const orderPayload = {
+            order_id: orderId,
+            order_amount: amount,
+            order_currency: 'INR',
+            customer_details: {
+                customer_id: userId,
+                customer_email: user.email,
+                customer_phone: user.phone || '9999999999',
+                customer_name: user.fullName || 'User'
+            },
+            order_meta: {
+                // Use actual values, not placeholders
+                return_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success?order_id=${orderId}&event_id=${eventId}&admin_id=${adminId}`
+            },
+            notes: {
+                eventId,
+                userId,
+                adminId,
+                eventTitle: event.title
+            }
+        };
+        // Debug log: print order payload
+        console.log('Cashfree order payload:', orderPayload);
+        const cfResp = await axios_1.default.post(CF_ORDER_URL, orderPayload, { headers: { 'Content-Type': 'application/json', 'x-client-id': CF_CLIENT_ID, 'x-client-secret': CF_CLIENT_SECRET, 'x-api-version': '2023-08-01' } });
+        // Debug log: print full Cashfree response
+        console.log('Cashfree order response:', cfResp.data);
+        res.json({ success: true, order: cfResp.data, event: { id: event.id, title: event.title, amount } });
+    }
+    catch (error) {
+        console.error('Error creating Cashfree order:', error?.response?.data || error);
+        res.status(500).json({ success: false, message: 'Failed to create payment order', error: error?.response?.data || error.message });
+    }
+});
+// Verify Cashfree payment
+router.post('/:id/verify-payment', auth_1.default, async (req, res) => {
+    try {
+        const { order_id, payment_id, adminId } = req.body;
+        const eventId = req.params.id;
+        const userId = req.user.id;
+        // Fetch order status from Cashfree (v4)
+        const cfResp = await axios_1.default.get(`${CF_BASE_URL}/orders/${order_id}/payments`, { headers: { 'x-client-id': CF_CLIENT_ID, 'x-client-secret': CF_CLIENT_SECRET, 'x-api-version': '2023-08-01' } });
+        const payment = cfResp.data.payments?.find((p) => p.payment_id === payment_id);
+        if (!payment || payment.payment_status !== 'SUCCESS') {
+            return res.status(400).json({ success: false, message: 'Payment not successful' });
+        }
+        // Get event and user details
+        const [event, user] = await Promise.all([
+            eventService_1.default.findById(eventId),
+            userService_1.default.findById(userId)
+        ]);
+        if (!event || !user)
+            return res.status(404).json({ success: false, message: 'Event or user not found' });
+        // Register user for event with payment verification
+        const registration = await eventService_1.default.registerForEventWithPayment(eventId, userId, {
+            paymentId: payment_id,
+            amount: payment.payment_amount,
+            currency: payment.payment_currency,
+            verified: true
+        });
+        res.json({ success: true, message: 'Payment verified and registration confirmed', registration: { id: registration.id, status: registration.status } });
+    }
+    catch (error) {
+        console.error('Error verifying Cashfree payment:', error?.response?.data || error);
+        res.status(500).json({ success: false, message: 'Payment verification failed', error: error?.response?.data || error.message });
+    }
+});
+// Public endpoint: verify payment by order_id only (for /payment-success page)
+router.post('/verify-payment-by-order', async (req, res) => {
+    try {
+        const { order_id } = req.body;
+        if (!order_id) {
+            return res.status(400).json({ success: false, message: 'Missing order_id' });
+        }
+        // Fetch order details from Cashfree
+        const cfResp = await axios_1.default.get(`${CF_BASE_URL}/orders/${order_id}`, { headers: { 'x-client-id': CF_CLIENT_ID, 'x-client-secret': CF_CLIENT_SECRET, 'x-api-version': '2023-08-01' } });
+        const order = cfResp.data;
+        // Debug log: print full order object
+        console.log('Cashfree order details:', JSON.stringify(order, null, 2));
+        // Check payment status
+        if (!order.order_status || order.order_status !== 'PAID') {
+            return res.status(400).json({ success: false, message: 'Order not paid yet' });
+        }
+        // Extract userId and eventId from notes, customer_details, or return_url
+        let notes = order.notes || order.order_note;
+        let userId = notes?.userId || order.customer_details?.customer_id;
+        let eventId = notes?.eventId;
+        // Fallback: Try to extract eventId from return_url if not found
+        if (!eventId && order.order_meta?.return_url) {
+            try {
+                const url = new URL(order.order_meta.return_url);
+                eventId = url.searchParams.get('event_id');
+            }
+            catch (e) {
+                console.error('Error parsing return_url:', e);
+            }
+        }
+        if (!userId || !eventId) {
+            return res.status(400).json({ success: false, message: 'Could not determine user or event from order' });
+        }
+        // Register user for event (if not already registered)
+        const [event, user] = await Promise.all([
+            eventService_1.default.findById(eventId),
+            userService_1.default.findById(userId)
+        ]);
+        if (!event || !user) {
+            return res.status(404).json({ success: false, message: 'Event or user not found' });
+        }
+        // Register user for event with payment verification
+        const registration = await eventService_1.default.registerForEventWithPayment(eventId, userId, {
+            paymentId: order.order_id,
+            amount: order.order_amount,
+            currency: order.order_currency,
+            verified: true
+        });
+        return res.json({ success: true, message: 'Payment verified and registration confirmed', registration: { id: registration.id, status: registration.status } });
+    }
+    catch (error) {
+        console.error('Error verifying payment by order_id:', error && error.response ? error.response.data : error);
+        res.status(500).json({ success: false, message: 'Payment verification failed', error: error && error.response ? error.response.data : (error.message || error) });
     }
 });
 // @route   GET /api/events
@@ -478,237 +651,38 @@ router.get('/:id/registration-status', auth_1.default, async (req, res) => {
         });
     }
 });
-// Test Razorpay configuration
-router.get('/test-razorpay', auth_1.default, async (req, res) => {
-    try {
-        const testOrder = await razorpay.orders.create({
-            amount: 100, // 1 rupee
-            currency: 'INR',
-            receipt: `test_${Date.now()}`,
-            notes: {
-                test: 'true'
-            }
-        });
-        res.json({
-            success: true,
-            message: 'Razorpay is working correctly',
-            order: testOrder
-        });
-    }
-    catch (error) {
-        console.error('Razorpay test error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Razorpay configuration error',
-            error: error?.message || 'Unknown error'
-        });
-    }
-});
-// Create Razorpay order for event registration
-router.post('/:id/razorpay-order', auth_1.default, async (req, res) => {
-    // Check if user is an admin - prevent admins from registering as users
-    const isAdmin = await isUserAdmin(req.user.email);
-    if (isAdmin) {
-        return res.status(403).json({
-            success: false,
-            message: 'Admins cannot register for events as users. Please use your admin account for event management.'
-        });
-    }
-    try {
-        const { adminId } = req.body;
-        const eventId = req.params.id;
-        const userId = req.user.id; // Get user ID from authenticated request
-        // Get event details
-        console.log('Looking for event with ID:', eventId);
-        const event = await eventService_1.default.findById(eventId);
-        console.log('Event found:', event ? 'Yes' : 'No');
-        if (!event) {
-            return res.status(404).json({ success: false, message: 'Event not found' });
+// Utility: Create Cashfree order using fetch (v3 API, sandbox, for testing)
+async function createCashfreeOrderV3Fetch() {
+    const endpoint = 'https://sandbox.cashfree.com/pg/orders';
+    const clientId = 'TEST10695557b162a962e291f97797fc75559601';
+    const clientSecret = 'cfsk_ma_test_cb5d78ae44f332d749fe31de7bec783b_f56da971';
+    const payload = {
+        order_amount: 11000,
+        order_currency: 'INR',
+        order_id: 'ORDER123',
+        customer_details: {
+            customer_id: 'SSH',
+            customer_phone: '9360832153',
+            customer_email: 'asivasabariganesan@gmail.com',
+            customer_name: 'Siva'
+        },
+        terminal: {
+            cf_terminal_id: 'cf_terminal_xxxxxxxxxxxxx'
         }
-        console.log('Event details:', {
-            id: event.id,
-            title: event.title,
-            isPaid: event.isPaid,
-            eventType: event.eventType,
-            price: event.price,
-            adminPricing: event.adminPricing
-        });
-        if (!event.isPaid) {
-            return res.status(400).json({ success: false, message: 'This event is free' });
-        }
-        let amount = 0;
-        // Handle different event types
-        console.log('Processing event type:', event.eventType);
-        console.log('Admin ID from request:', adminId);
-        console.log('Event admin pricing:', event.adminPricing);
-        if (event.eventType === 'open-to-all' && event.adminPricing && event.adminPricing.length > 0) {
-            // Find the specific admin pricing
-            console.log('Looking for admin ID:', adminId, 'in adminPricing:', event.adminPricing);
-            const adminPricing = event.adminPricing.find(p => p.adminId === adminId);
-            console.log('Found admin pricing:', adminPricing);
-            if (!adminPricing) {
-                console.log('Available admin pricing entries:', event.adminPricing.map(p => ({ adminId: p.adminId, amount: p.amount })));
-                return res.status(400).json({ success: false, message: 'Invalid admin selection' });
-            }
-            amount = adminPricing.amount * 100; // Convert to paise
-        }
-        else if (event.eventType === 'college-specific') {
-            amount = event.price * 100; // Convert to paise
-        }
-        else {
-            return res.status(400).json({ success: false, message: 'Invalid event pricing configuration' });
-        }
-        console.log('Calculated amount:', amount);
-        if (amount <= 0) {
-            return res.status(400).json({ success: false, message: 'Invalid amount' });
-        }
-        // Create Razorpay order
-        console.log('Creating Razorpay order with amount:', Math.round(amount));
-        const order = await razorpay.orders.create({
-            amount: Math.round(amount),
-            currency: 'INR',
-            receipt: `evt_${eventId.slice(0, 8)}_${Date.now().toString().slice(-8)}`,
-            notes: {
-                eventId: eventId,
-                userId: userId,
-                adminId: adminId,
-                eventTitle: event.title
-            }
-        });
-        console.log('Razorpay order created successfully:', order.id);
-        res.json({
-            success: true,
-            order,
-            event: {
-                id: event.id,
-                title: event.title,
-                amount: amount / 100
-            }
-        });
-    }
-    catch (error) {
-        console.error('Error creating Razorpay order:', error);
-        console.error('Error details:', {
-            message: error?.message || 'Unknown error',
-            stack: error?.stack,
-            eventId: req.params.id,
-            userId: req.user?.id,
-            adminId: req.body?.adminId
-        });
-        res.status(500).json({
-            success: false,
-            message: 'Failed to create payment order',
-            error: error?.message || 'Unknown error'
-        });
-    }
-});
-// Verify Razorpay payment
-router.post('/:id/verify-payment', auth_1.default, async (req, res) => {
-    // Check if user is an admin - prevent admins from registering as users
-    const isAdmin = await isUserAdmin(req.user.email);
-    if (isAdmin) {
-        return res.status(403).json({
-            success: false,
-            message: 'Admins cannot register for events as users. Please use your admin account for event management.'
-        });
-    }
-    try {
-        const { razorpay_payment_id, razorpay_order_id, razorpay_signature, adminId } = req.body;
-        const eventId = req.params.id;
-        const userId = req.user.id; // Get user ID from authenticated request
-        // Verify signature
-        const body = razorpay_order_id + "|" + razorpay_payment_id;
-        const expectedSignature = crypto
-            .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET || 'kpUZ6zd9t5q7VRM2c76xnqdo')
-            .update(body.toString())
-            .digest("hex");
-        if (expectedSignature !== razorpay_signature) {
-            return res.status(400).json({ success: false, message: 'Invalid payment signature' });
-        }
-        // Get event and user details
-        const [event, user] = await Promise.all([
-            eventService_1.default.findById(eventId),
-            userService_1.default.findById(userId)
-        ]);
-        if (!event || !user) {
-            return res.status(404).json({ success: false, message: 'Event or user not found' });
-        }
-        // Register user for event with payment verification
-        const registration = await eventService_1.default.registerForEventWithPayment(eventId, userId, {
-            paymentId: razorpay_payment_id,
-            amount: event.isPaid ? (event.eventType === 'open-to-all' ?
-                event.adminPricing?.find(p => p.adminId === adminId)?.amount || event.price :
-                event.price) : 0,
-            currency: 'INR',
-            verified: true
-        });
-        // Send confirmation email
-        try {
-            const transporter = nodemailer.createTransport({
-                service: 'gmail',
-                auth: {
-                    user: process.env.EMAIL_USER,
-                    pass: process.env.EMAIL_PASS
-                }
-            });
-            let adminInfo = '';
-            if (event.eventType === 'open-to-all' && adminId) {
-                const AdminService = require('../services/adminService').default;
-                const admin = await AdminService.findById(adminId);
-                if (admin) {
-                    adminInfo = `\nAdmin: ${admin.fullName} (${admin.collegeInfo?.name || 'Unknown College'})`;
-                }
-            }
-            const emailContent = `
-Hi ${user.fullName},
-
-Your registration for "${event.title}" has been confirmed!
-
-Event Details:
-- Title: ${event.title}
-- Date: ${event.date}
-- Time: ${event.time}
-- Location: ${event.location}${adminInfo}
-
-Payment Details:
-- Payment ID: ${razorpay_payment_id}
-- Amount: ₹${event.isPaid ? (event.eventType === 'open-to-all' ?
-                event.adminPricing?.find(p => p.adminId === adminId)?.amount || event.price :
-                event.price) : 0}
-
-Registration Status: ${registration.status}
-
-Thank you for registering!
-
-Best regards,
-Devs Society Team
-      `.trim();
-            await transporter.sendMail({
-                from: process.env.EMAIL_USER,
-                to: user.email,
-                subject: `Registration Confirmed: ${event.title}`,
-                text: emailContent,
-                html: emailContent.replace(/\n/g, '<br>')
-            });
-        }
-        catch (emailError) {
-            console.error('Failed to send confirmation email:', emailError);
-            // Don't fail the registration if email fails
-        }
-        res.json({
-            success: true,
-            message: 'Payment verified and registration confirmed',
-            registration
-        });
-    }
-    catch (error) {
-        console.error('Payment verification error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Payment verification failed',
-            error: error?.message || 'Unknown error'
-        });
-    }
-});
+    };
+    const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-api-version': '2022-09-01',
+            'x-client-id': clientId,
+            'x-client-secret': clientSecret
+        },
+        body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    console.log('Cashfree v3 fetch response:', data);
+    return data;
+}
 exports.default = router;
 //# sourceMappingURL=events.js.map

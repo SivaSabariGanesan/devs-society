@@ -121,6 +121,19 @@ declare class EventService {
     })[]>;
     getUserRegistrations(userId: string, status?: 'confirmed' | 'waitlisted' | 'cancelled'): Promise<IEventRegistration[]>;
     getRegistrationById(registrationId: string): Promise<IEventRegistration | null>;
+    getUserRegistrationForEvent(eventId: string, userId: string): Promise<IEventRegistration | null>;
+    updateRegistrationPayment(eventId: string, userId: string, paymentInfo: {
+        paymentId: string;
+        amount: number;
+        currency: string;
+        verified: boolean;
+    }): Promise<IEventRegistration>;
+    upsertRegistrationWithPayment(eventId: string, userId: string, paymentInfo: {
+        paymentId: string;
+        amount: number;
+        currency: string;
+        verified: boolean;
+    }): Promise<IEventRegistration>;
     getAllRegistrations(): Promise<IEventRegistration[]>;
     canUserRegister(eventId: string, userId: string): Promise<{
         canRegister: boolean;
