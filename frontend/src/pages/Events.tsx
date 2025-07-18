@@ -755,11 +755,11 @@ export function Events() {
                       <div className="lg:w-1/3 mb-4 lg:mb-0">
                         <div className="relative rounded-xl overflow-hidden bg-gray-800">
                           <img
-                            src={event.photoUrl || '/images/devs.jpg'}
+                            src={event.photoUrl || '/images/devs.png'}
                             alt={event.title}
                             className="w-full h-40 sm:h-48 lg:h-64 object-cover"
                             onError={(e) => {
-                              e.currentTarget.src = '/images/devs.jpg'
+                              e.currentTarget.src = '/images/devs.png'
                             }}
                           />
                           {/* Event type badge */}

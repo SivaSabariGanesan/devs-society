@@ -2267,6 +2267,19 @@ const SuperAdminDashboard: React.FC = () => {
                   ))}
                 </select>
               </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-2">Batch Year *</label>
+                <input
+                  type="number"
+                  name="batchYear"
+                  placeholder="e.g., 2024, 2025"
+                  required
+                  min="2000"
+                  max="2030"
+                  className="w-full px-3 py-2 bg-white/10 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:border-green-500 focus:outline-none"
+                />
+                <p className="text-xs text-gray-400 mt-1">Year of the batch this admin will represent</p>
+              </div>
               <div className="flex gap-3 pt-4">
                 <button
                   type="submit"
