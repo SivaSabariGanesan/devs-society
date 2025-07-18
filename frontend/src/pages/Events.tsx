@@ -480,8 +480,16 @@ export function Events() {
   }
 
   const canRegister = (event: EventWithRegistration) => {
-    return !isEventPast(event.date) && !event.isRegistered && event.isActive
-  }
+    // Determine the number of registered attendees
+    const currentCount = typeof event.registrationCount === 'number'
+      ? event.registrationCount
+      : Array.isArray(event.attendees)
+        ? event.attendees.length
+        : 0;
+    // If maxAttendees is set and slots are full, cannot register
+    const slotsFull = typeof event.maxAttendees === 'number' && event.maxAttendees > 0 && currentCount >= event.maxAttendees;
+    return !isEventPast(event.date) && !event.isRegistered && event.isActive && !slotsFull;
+  };
 
   const addToCalendar = (event: Event) => {
     const startDate = new Date(event.date)
@@ -842,7 +850,11 @@ export function Events() {
 
                         {/* Action buttons */}
                         <div className="flex flex-col sm:flex-row flex-wrap gap-3">
-                          {canRegister(event) ? (
+                          {typeof event.maxAttendees === 'number' && event.maxAttendees > 0 && ((event.registrationCount ?? event.attendees?.length ?? 0) >= event.maxAttendees) ? (
+                            <Button variant="gradient" disabled className="group opacity-60 cursor-not-allowed">
+                              Slots Full
+                            </Button>
+                          ) : canRegister(event) ? (
                             <Button 
                               variant="gradient" 
                               onClick={() => handleRegister(event.id)}
