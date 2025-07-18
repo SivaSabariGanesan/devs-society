@@ -25,3 +25,5 @@ supabase.env.example
 *.njsproj
 *.sln
 *.sw?
+.env
+.env
