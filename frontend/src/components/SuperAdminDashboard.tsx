@@ -6,7 +6,7 @@ import {
   Menu, X, User, Mail, Phone, GraduationCap, Clock, Shield,
   Plus, Edit, Trash2, Eye, Search, Filter, Bell, TrendingUp,
   ChevronRight, Activity, UserCheck, MapPin, Archive,
-  RotateCcw, UserX, AlertTriangle, CheckCircle, XCircle, QrCode, AlertCircle, BookOpen
+  RotateCcw, UserX, AlertTriangle, CheckCircle, XCircle, QrCode, AlertCircle, BookOpen, RefreshCw, Download
 } from 'lucide-react'
 import { 
   superAdminApiService, 
@@ -18,6 +18,7 @@ import UserModal from './UserModal'
 import QRScanner from './QRScanner'
 import EventCreateForm from './EventCreateForm'
 import { qrCodeAPI } from '../services/eventFormApi'
+import { exportToCSV } from '../lib/utils'
 
 const SuperAdminDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState('overview')
@@ -48,6 +49,7 @@ const SuperAdminDashboard: React.FC = () => {
   const [scanStatus, setScanStatus] = useState<string | null>(null)
   const [editPhotoPreview, setEditPhotoPreview] = useState<string | null>(null)
   const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null)
+
 
   // Load data on component mount
   useEffect(() => {
@@ -171,6 +173,8 @@ const SuperAdminDashboard: React.FC = () => {
       console.error('Error loading events:', error)
     }
   }
+
+
 
   const handleLogout = () => {
     localStorage.removeItem('adminToken')
@@ -640,19 +644,11 @@ const SuperAdminDashboard: React.FC = () => {
     }
   }
 
-  const handleViewEvent = async (eventId: string) => {
-    try {
-      const event = events.find(e => e.id === eventId)
-      if (event) {
-        setSelectedEntity(event)
-        setModalEntityType('event')
-        setShowViewModal(true)
-      }
-    } catch (error: any) {
-      console.error('Error viewing event:', error)
-      alert('Failed to load event details')
-    }
-  }
+  const handleViewEvent = async (event: any) => {
+    setSelectedEntity(event);
+    setModalEntityType('event');
+    setShowViewModal(true);
+  };
 
   const handleViewUser = async (userId: string) => {
     try {
@@ -1508,7 +1504,7 @@ const SuperAdminDashboard: React.FC = () => {
                 </div>
                                  <div className="flex gap-2">
                   <button 
-                    onClick={() => handleViewEvent(event.id)}
+                    onClick={() => handleViewEvent(event)}
                     className="p-2 bg-blue-600/20 text-blue-300 rounded-lg hover:bg-blue-600/30 transition-colors"
                     title="View Event Details"
                   >
@@ -1967,6 +1963,14 @@ const SuperAdminDashboard: React.FC = () => {
     </div>
   )
 
+  const handleExportAllUsers = () => {
+    if (!users.length) {
+      alert('No users to export!');
+      return;
+    }
+    exportToCSV(users, 'all_users.csv');
+  };
+
   const renderUsers = () => (
     <div className="space-y-6">
       {/* Header */}
@@ -1975,6 +1979,12 @@ const SuperAdminDashboard: React.FC = () => {
           <h2 className="text-2xl font-bold text-white">User Management</h2>
           <p className="text-gray-400">Manage all users across colleges</p>
         </div>
+        <button
+          className="px-4 py-2 bg-cyan-600 text-white rounded-lg hover:bg-cyan-700 transition-colors flex items-center gap-2"
+          onClick={handleExportAllUsers}
+        >
+          Export All Users
+        </button>
       </div>
 
       {/* Search and Filter */}
@@ -2089,6 +2099,8 @@ const SuperAdminDashboard: React.FC = () => {
       </div>
     </div>
   )
+
+
 
   const renderContent = () => {
     switch (activeTab) {
@@ -2457,6 +2469,8 @@ const SuperAdminDashboard: React.FC = () => {
                     <div className="text-white bg-white/5 p-3 rounded-lg">{selectedEntity.eventType}</div>
                   </div>
                 </div>
+                
+
               </>
             )}
 
@@ -2819,9 +2833,9 @@ const SuperAdminDashboard: React.FC = () => {
         {/* QR Scan Result Modal */}
         {scannedData && (
           <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-            <div className="bg-gradient-to-br from-cyan-900/90 to-purple-900/90 rounded-2xl shadow-2xl p-8 max-w-md w-full border border-cyan-500/30">
-              <h2 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
-                <QrCode className="h-6 w-6 text-cyan-400" />
+            <div className="bg-gradient-to-br from-gray-800 to-gray-900 rounded-xl p-6 max-w-md w-full border border-gray-700 max-h-[90vh] overflow-y-auto">
+              <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                <QrCode className="h-5 w-5 text-cyan-400" />
                 Member Verification Result
               </h2>
               
@@ -2944,8 +2958,22 @@ const SuperAdminDashboard: React.FC = () => {
               )}
               
               <button
-                className="mt-2 w-full px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg font-semibold transition"
-                onClick={() => { setScannedData(null); setScanStatus(null); }}
+                className="w-full mt-6 px-4 py-2 bg-cyan-600 text-white rounded-lg hover:bg-cyan-700 transition-colors"
+                onClick={() => {
+                  setScannedData(null);
+                  setScanStatus(null);
+                  setShowQRScanner(true);
+                }}
+              >
+                Scan Another QR
+              </button>
+              <button
+                className="w-full mt-2 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+                onClick={() => {
+                  setScannedData(null);
+                  setScanStatus(null);
+                  setShowQRScanner(false);
+                }}
               >
                 Close
               </button>
@@ -3076,6 +3104,165 @@ const SuperAdminDashboard: React.FC = () => {
     )
   }
 
+  const renderEventAttendanceModal = () => {
+    if (!selectedEventForAttendance) return null
+
+    const event = selectedEventForAttendance
+    const filteredCheckIns = event.checkIns?.filter((checkIn: any) => {
+      if (attendanceFilter === 'all') return true
+      if (attendanceFilter === 'checked-in') return checkIn.checked_in_at
+      if (attendanceFilter === 'not-checked-in') return !checkIn.checked_in_at
+      return true
+    }) || []
+
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="bg-black border border-gray-700 rounded-xl p-6 w-full max-w-6xl max-h-[90vh] overflow-y-auto"
+        >
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3 className="text-xl font-bold text-white">
+                Attendance Details: {event.title}
+              </h3>
+              <p className="text-gray-400 text-sm">
+                {new Date(event.date).toLocaleDateString()} • {event.location}
+              </p>
+            </div>
+            <button
+              onClick={() => setSelectedEventForAttendance(null)}
+              className="p-2 text-gray-400 hover:text-white transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Event Statistics */}
+          {event.attendance && (
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+              <div className="bg-blue-600/20 border border-blue-500/20 rounded-lg p-4 text-center">
+                <div className="text-2xl font-bold text-blue-400">{event.attendance.total_registrations}</div>
+                <div className="text-sm text-gray-400">Total Registrations</div>
+              </div>
+              <div className="bg-green-600/20 border border-green-500/20 rounded-lg p-4 text-center">
+                <div className="text-2xl font-bold text-green-400">{event.attendance.total_check_ins}</div>
+                <div className="text-sm text-gray-400">Check-ins</div>
+              </div>
+              <div className="bg-yellow-600/20 border border-yellow-500/20 rounded-lg p-4 text-center">
+                <div className="text-2xl font-bold text-yellow-400">{event.attendance.pending_check_ins}</div>
+                <div className="text-sm text-gray-400">Pending</div>
+              </div>
+              <div className="bg-purple-600/20 border border-purple-500/20 rounded-lg p-4 text-center">
+                <div className="text-2xl font-bold text-purple-400">{event.attendance.check_in_percentage}%</div>
+                <div className="text-sm text-gray-400">Attendance Rate</div>
+              </div>
+            </div>
+          )}
+
+          {/* Filter Controls */}
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <span className="text-gray-300 text-sm">Filter:</span>
+              <select
+                value={attendanceFilter}
+                onChange={(e) => setAttendanceFilter(e.target.value as any)}
+                className="px-3 py-1.5 bg-white/10 border border-gray-600 rounded-lg text-white text-sm focus:border-cyan-500 focus:outline-none"
+              >
+                <option value="all">All ({event.checkIns?.length || 0})</option>
+                <option value="checked-in">Checked In ({event.checkIns?.filter((c: any) => c.checked_in_at).length || 0})</option>
+                <option value="not-checked-in">Not Checked In ({event.checkIns?.filter((c: any) => !c.checked_in_at).length || 0})</option>
+              </select>
+            </div>
+            <div className="text-sm text-gray-400">
+              Showing {filteredCheckIns.length} of {event.checkIns?.length || 0} registrations
+            </div>
+          </div>
+
+          {/* Attendance List */}
+          <div className="overflow-x-auto">
+            <table className="min-w-full">
+              <thead>
+                <tr className="text-left text-cyan-300 border-b border-gray-700">
+                  <th className="py-3 px-4">#</th>
+                  <th className="py-3 px-4">Name</th>
+                  <th className="py-3 px-4">Email</th>
+                  <th className="py-3 px-4">Member ID</th>
+                  <th className="py-3 px-4">College</th>
+                  <th className="py-3 px-4">Check-in Time</th>
+                  <th className="py-3 px-4">Method</th>
+                  <th className="py-3 px-4">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredCheckIns.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="text-center py-8 text-gray-400">
+                      No registrations found for the selected filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredCheckIns.map((checkIn: any, index: number) => (
+                    <tr key={checkIn.id || index} className="border-b border-gray-700/50 hover:bg-white/5 transition-colors">
+                      <td className="py-3 px-4 text-gray-300">{index + 1}</td>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-white">{checkIn.users?.full_name || 'N/A'}</div>
+                      </td>
+                      <td className="py-3 px-4 text-gray-300">{checkIn.users?.email || 'N/A'}</td>
+                      <td className="py-3 px-4 text-gray-300">{checkIn.users?.member_id || 'N/A'}</td>
+                      <td className="py-3 px-4 text-gray-300">{checkIn.users?.college || 'N/A'}</td>
+                      <td className="py-3 px-4 text-gray-300">
+                        {checkIn.checked_in_at ? new Date(checkIn.checked_in_at).toLocaleString() : 'Not checked in'}
+                      </td>
+                      <td className="py-3 px-4 text-gray-300">{checkIn.check_in_method || 'QR Code'}</td>
+                      <td className="py-3 px-4">
+                        {checkIn.checked_in_at ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-500/20 text-green-300 rounded-full text-xs">
+                            <CheckCircle className="w-3 h-3" />
+                            Checked In
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-500/20 text-red-300 rounded-full text-xs">
+                            <XCircle className="w-3 h-3" />
+                            Not Checked In
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Export Button */}
+          <div className="flex justify-end mt-6 pt-4 border-t border-gray-700">
+            <button
+              onClick={() => {
+                const csvData = filteredCheckIns.map((checkIn: any, index: number) => ({
+                  'S.No': index + 1,
+                  'Name': checkIn.users?.full_name || 'N/A',
+                  'Email': checkIn.users?.email || 'N/A',
+                  'Member ID': checkIn.users?.member_id || 'N/A',
+                  'College': checkIn.users?.college || 'N/A',
+                  'Check-in Time': checkIn.checked_in_at ? new Date(checkIn.checked_in_at).toLocaleString() : 'Not checked in',
+                  'Method': checkIn.check_in_method || 'QR Code',
+                  'Status': checkIn.checked_in_at ? 'Checked In' : 'Not Checked In'
+                }))
+                exportToCSV(csvData, `attendance_${event.title}_${new Date().toISOString().split('T')[0]}`)
+              }}
+              className="px-4 py-2 bg-cyan-600/20 text-cyan-300 rounded-lg hover:bg-cyan-600/30 transition-colors text-sm flex items-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              Export to CSV
+            </button>
+          </div>
+        </motion.div>
+      </div>
+    )
+  }
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-black flex items-center justify-center">
@@ -3143,12 +3330,12 @@ const SuperAdminDashboard: React.FC = () => {
                     <li key={item.id}>
                       <button
                         onClick={() => {
-                          if (item.id === 'attendance') {
-                            navigate('/admin/events/attendance')
-                          } else if (item.id === 'participation') {
+                          if (item.id === 'participation') {
                             navigate('/superadmin/participation')
                           } else if (item.id === 'internal-booking') {
                             navigate('/superadmin/internal-booking')
+                          } else if (item.id === 'attendance') {
+                            navigate('/admin/events/attendance')
                           } else {
                             setActiveTab(item.id)
                           }
@@ -3212,6 +3399,7 @@ const SuperAdminDashboard: React.FC = () => {
                     {activeTab === 'admins' && 'Manage admin accounts and tenure assignments'}
                     {activeTab === 'users' && 'Global user management across all colleges'}
                     {activeTab === 'events' && 'Global event management and oversight'}
+                    {activeTab === 'attendance' && 'Monitor attendance across all events'}
                     {activeTab === 'analytics' && 'Advanced analytics and reporting'}
                     {activeTab === 'participation' && 'Comprehensive event participation tracking'}
                     {activeTab === 'internal-booking' && 'Register users for events internally'}

@@ -117,6 +117,7 @@ const CollegeAdminDashboard: React.FC = () => {
     { id: 'overview', icon: BarChart3, label: 'Overview', color: 'purple' },
     { id: 'users', icon: Users, label: 'Users', color: 'cyan' },
     { id: 'events', icon: Calendar, label: 'Events', color: 'green' },
+    { id: 'attendance', icon: UserCheck, label: 'Attendance', color: 'yellow' },
     { id: 'analytics', icon: TrendingUp, label: 'Analytics', color: 'blue' },
     { id: 'settings', icon: Settings, label: 'Settings', color: 'gray' },
   ]
@@ -560,9 +561,129 @@ const CollegeAdminDashboard: React.FC = () => {
           ))}
       </div>
     </div>
-  )
+     )
 
-  const renderContent = () => {
+   const renderAttendance = () => (
+     <div className="space-y-6">
+       {/* Header */}
+       <div className="flex items-center justify-between">
+         <div>
+           <h2 className="text-2xl font-bold text-white">Event Attendance</h2>
+           <p className="text-gray-400">View attendance for events at {analytics?.college.name}</p>
+         </div>
+         <button
+           onClick={() => navigate('/admin/events/attendance')}
+           className="flex items-center gap-2 px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors"
+         >
+           <UserCheck className="w-4 h-4" />
+           View All Attendance
+         </button>
+       </div>
+
+       {/* Quick Stats */}
+       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+         <div className="bg-white/5 border border-gray-700 rounded-xl p-6">
+           <div className="flex items-center justify-between">
+             <div>
+               <p className="text-yellow-300 text-sm">Total Events</p>
+               <p className="text-3xl font-bold text-white">{events.length}</p>
+             </div>
+             <Calendar className="w-8 h-8 text-yellow-400" />
+           </div>
+         </div>
+
+         <div className="bg-white/5 border border-gray-700 rounded-xl p-6">
+           <div className="flex items-center justify-between">
+             <div>
+               <p className="text-green-300 text-sm">Events with Attendance</p>
+               <p className="text-3xl font-bold text-white">
+                 {events.filter(event => event.registrationCount > 0).length}
+               </p>
+             </div>
+             <UserCheck className="w-8 h-8 text-green-400" />
+           </div>
+         </div>
+
+         <div className="bg-white/5 border border-gray-700 rounded-xl p-6">
+           <div className="flex items-center justify-between">
+             <div>
+               <p className="text-blue-300 text-sm">Total Registrations</p>
+               <p className="text-3xl font-bold text-white">
+                 {events.reduce((total, event) => total + (event.registrationCount || 0), 0)}
+               </p>
+             </div>
+             <Users className="w-8 h-8 text-blue-400" />
+           </div>
+         </div>
+       </div>
+
+       {/* Events with Attendance */}
+       <div className="bg-white/5 border border-gray-700 rounded-xl p-6">
+         <h3 className="text-xl font-bold text-white mb-6">Recent Events with Attendance</h3>
+         {events.filter(event => event.registrationCount > 0).length === 0 ? (
+           <div className="text-center py-8">
+             <Calendar className="w-12 h-12 mx-auto text-gray-400 mb-4" />
+             <p className="text-gray-400">No events with attendance data found.</p>
+             <p className="text-sm text-gray-500 mt-2">Events with registrations will appear here.</p>
+           </div>
+         ) : (
+           <div className="space-y-4">
+             {events
+               .filter(event => event.registrationCount > 0)
+               .slice(0, 5)
+               .map((event, index) => (
+                 <motion.div
+                   key={event.id}
+                   initial={{ opacity: 0, x: -20 }}
+                   animate={{ opacity: 1, x: 0 }}
+                   transition={{ delay: index * 0.1 }}
+                   className="flex items-center justify-between p-4 bg-white/5 rounded-lg hover:bg-white/10 transition-colors"
+                 >
+                   <div className="flex-1">
+                     <h4 className="font-medium text-white">{event.title}</h4>
+                     <p className="text-sm text-gray-400">
+                       {new Date(event.date).toLocaleDateString()} • {event.location}
+                     </p>
+                   </div>
+                   <div className="text-right">
+                     <div className="text-white font-medium">{event.registrationCount || 0} registrations</div>
+                     <button
+                       onClick={() => navigate(`/admin/events/${event.id}/attendance`)}
+                       className="text-sm text-cyan-300 hover:text-cyan-200 mt-1"
+                     >
+                       View Details →
+                     </button>
+                   </div>
+                 </motion.div>
+               ))}
+           </div>
+         )}
+       </div>
+
+       {/* Quick Actions */}
+       <div className="bg-gradient-to-r from-yellow-600/20 to-orange-600/20 border border-yellow-500/20 rounded-xl p-6">
+         <h3 className="text-lg font-bold text-white mb-4">Quick Actions</h3>
+         <div className="flex flex-wrap gap-4">
+           <button
+             onClick={() => navigate('/admin/events/attendance')}
+             className="flex items-center gap-2 px-4 py-2 bg-yellow-600/20 text-yellow-300 rounded-lg hover:bg-yellow-600/30 transition-colors"
+           >
+             <UserCheck className="w-4 h-4" />
+             View All Attendance
+           </button>
+           <button
+             onClick={() => setActiveTab('events')}
+             className="flex items-center gap-2 px-4 py-2 bg-green-600/20 text-green-300 rounded-lg hover:bg-green-600/30 transition-colors"
+           >
+             <Calendar className="w-4 h-4" />
+             Manage Events
+           </button>
+         </div>
+       </div>
+     </div>
+   )
+
+   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
         return renderOverview()
@@ -570,6 +691,8 @@ const CollegeAdminDashboard: React.FC = () => {
         return renderUsers()
       case 'events':
         return renderEvents()
+      case 'attendance':
+        return renderAttendance()
       case 'analytics':
         return <div className="text-white">Detailed analytics coming soon...</div>
       case 'settings':
@@ -690,13 +813,14 @@ const CollegeAdminDashboard: React.FC = () => {
                     <GraduationCap className="w-6 h-6 text-cyan-400" />
                     {activeTab.replace('-', ' ')}
                   </h1>
-                  <p className="text-gray-400">
-                    {activeTab === 'overview' && 'College administration dashboard and overview'}
-                    {activeTab === 'users' && 'Manage users from your assigned college'}
-                    {activeTab === 'events' && 'Create and manage college-specific events'}
-                    {activeTab === 'analytics' && 'Detailed analytics for your college'}
-                    {activeTab === 'settings' && 'College administration settings'}
-                  </p>
+                                     <p className="text-gray-400">
+                     {activeTab === 'overview' && 'College administration dashboard and overview'}
+                     {activeTab === 'users' && 'Manage users from your assigned college'}
+                     {activeTab === 'events' && 'Create and manage college-specific events'}
+                     {activeTab === 'attendance' && 'View and manage event attendance'}
+                     {activeTab === 'analytics' && 'Detailed analytics for your college'}
+                     {activeTab === 'settings' && 'College administration settings'}
+                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-4">

@@ -542,13 +542,14 @@ router.get('/admins/:id', async (req: Request, res: Response) => {
 // @access  Super Admin
 router.get('/users', async (req: Request, res: Response) => {
   try {
-    const { 
-      page = 1, 
-      limit = 20, 
-      search, 
-      college, 
-      role 
-    } = req.query
+    let { page, limit, search, college, role } = req.query
+
+    // If no page/limit provided, fetch all users
+    const fetchAll = !page && !limit
+    if (fetchAll) {
+      page = '1';
+      limit = '10000'; // Large number to fetch all
+    }
 
     let users
     let totalCount = 0

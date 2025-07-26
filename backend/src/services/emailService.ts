@@ -7,10 +7,12 @@ class EmailService {
 
   constructor() {
     this.transporter = nodemailer.createTransport({
-      service: 'gmail',
+      host: process.env.SMTP_HOST || 'smtp.gmail.com',
+      port: process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT) : 587,
+      secure: false,
       auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS
       }
     })
   }
@@ -91,7 +93,7 @@ DEVS Society Team
 
       // Send the email
       await this.transporter.sendMail({
-        from: process.env.EMAIL_USER,
+        from: process.env.SMTP_USER,
         to: userEmail,
         subject: `Payment Confirmed: ${eventTitle}`,
         text: textContent,
@@ -153,7 +155,7 @@ DEVS Society Team
 
       // Send the email
       await this.transporter.sendMail({
-        from: process.env.EMAIL_USER,
+        from: process.env.SMTP_USER,
         to: userEmail,
         subject: `Registration Confirmed: ${eventTitle}`,
         text: textContent,

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { usersAPI } from '../../services/api'
 import type { User } from '../../services/api'
+import { exportToCSV } from '../../lib/utils';
 
 export function AdminUsers() {
   const [users, setUsers] = useState<User[]>([])
@@ -91,6 +92,15 @@ export function AdminUsers() {
     }
   }
 
+  // Add export handler
+  const handleExportAllUsers = () => {
+    if (!users.length) {
+      alert('No users to export!');
+      return;
+    }
+    exportToCSV(users, 'all_users.csv');
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -151,6 +161,47 @@ export function AdminUsers() {
       </div>
 
       {/* Users Grid */}
+      <div className="my-8">
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-xl font-semibold text-white">All Users</h2>
+          <button
+            className="px-4 py-2 bg-cyan-600 text-white rounded-lg hover:bg-cyan-700 transition-colors flex items-center gap-2"
+            onClick={handleExportAllUsers}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" /></svg>
+            Export All Users
+          </button>
+        </div>
+        <div className="overflow-x-auto rounded-lg border border-gray-700">
+          <table className="min-w-full bg-gray-900 text-white">
+            <thead>
+              <tr className="bg-gray-800 text-cyan-300">
+                <th className="py-2 px-4 text-left">Name</th>
+                <th className="py-2 px-4 text-left">Email</th>
+                <th className="py-2 px-4 text-left">Member ID</th>
+                <th className="py-2 px-4 text-left">College</th>
+                <th className="py-2 px-4 text-left">Batch Year</th>
+                <th className="py-2 px-4 text-left">Role</th>
+                <th className="py-2 px-4 text-left">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map(user => (
+                <tr key={user.id} className="border-b border-gray-800 hover:bg-gray-800/50">
+                  <td className="py-2 px-4">{user.fullName}</td>
+                  <td className="py-2 px-4">{user.email}</td>
+                  <td className="py-2 px-4">{user.memberId}</td>
+                  <td className="py-2 px-4">{user.college}</td>
+                  <td className="py-2 px-4">{user.batchYear}</td>
+                  <td className="py-2 px-4">{user.role}</td>
+                  <td className="py-2 px-4">{user.isActive ? 'Active' : 'Inactive'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredUsers.map((user, index) => (
           <motion.div
