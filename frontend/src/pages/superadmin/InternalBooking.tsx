@@ -18,10 +18,12 @@ import {
   BookOpen,
   CreditCard,
   FileText,
-  UserPlus
+  UserPlus,
+  QrCode
 } from 'lucide-react'
 import { superAdminApiService } from '../../services/superAdminApiService'
 import { useNavigate } from 'react-router-dom'
+import QRScanner from '../../components/QRScanner'; // If you have a QRScanner component
 
 interface User {
   id: string
@@ -77,6 +79,10 @@ export function InternalBooking() {
   const [successMessage, setSuccessMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const navigate = useNavigate()
+
+  // QR Scan modal state
+  const [showQRModal, setShowQRModal] = useState(false);
+  const [lastScannedQR, setLastScannedQR] = useState<string | null>(null);
 
   useEffect(() => {
     // Check if user is logged in as SuperAdmin
@@ -230,17 +236,27 @@ export function InternalBooking() {
     }
   }
 
+  // User search should only filter users, not events
+  const [userSearchTerm, setUserSearchTerm] = useState('');
+  // Use userSearchTerm for user filtering
   const filteredUsers = users.filter(user =>
-    user.fullName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    user.memberId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    user.college.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+    user.fullName.toLowerCase().includes(userSearchTerm.toLowerCase()) ||
+    user.email.toLowerCase().includes(userSearchTerm.toLowerCase()) ||
+    user.memberId.toLowerCase().includes(userSearchTerm.toLowerCase()) ||
+    user.college.toLowerCase().includes(userSearchTerm.toLowerCase())
+  );
+  // Show all events, no filtering
+  const filteredEvents = events;
 
-  const filteredEvents = events.filter(event =>
-    event.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    event.location.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+  // Handler for QR scan (replace with real scanner logic)
+  const handleQRScan = (data: string | null) => {
+    if (data) {
+      setLastScannedQR(data);
+    }
+  };
+  const handleScanAnother = () => {
+    setLastScannedQR(null);
+  };
 
   if (isLoading) {
     return (
@@ -367,8 +383,8 @@ export function InternalBooking() {
                     <Input
                       type="text"
                       placeholder="Search users by name, email, or member ID..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
+                      value={userSearchTerm}
+                      onChange={(e) => setUserSearchTerm(e.target.value)}
                       className="pl-10 bg-gray-800 border-gray-600 text-white placeholder-gray-400"
                     />
                   </div>
@@ -640,6 +656,37 @@ export function InternalBooking() {
           )}
         </div>
       </div>
+
+      {/* QR Scan Modal */}
+      {showQRModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-gradient-to-br from-gray-900 to-gray-800 rounded-2xl p-8 max-w-md w-full mx-4 border border-gray-700"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-bold text-white">Scan QR Code</h2>
+              <Button variant="ghost" onClick={() => { setShowQRModal(false); setLastScannedQR(null); }} className="text-gray-400 hover:text-white">✕</Button>
+            </div>
+            {!lastScannedQR ? (
+              <div className="flex flex-col items-center gap-4">
+                {/* Replace below with your actual QR scanner component */}
+                <div className="w-64 h-64 bg-gray-800 flex items-center justify-center rounded-lg border border-gray-600 mb-4">
+                  <span className="text-gray-400">[QR Scanner Here]</span>
+                </div>
+                <Button onClick={() => handleQRScan('SAMPLE_QR_RESULT')} className="bg-cyan-600 text-white">Simulate Scan</Button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-4">
+                <div className="text-green-400 font-bold text-lg">Scanned QR:</div>
+                <div className="bg-gray-900 text-white p-4 rounded-lg border border-green-500">{lastScannedQR}</div>
+                <Button onClick={handleScanAnother} className="bg-cyan-600 text-white">Scan Another QR</Button>
+              </div>
+            )}
+          </motion.div>
+        </div>
+      )}
     </div>
   )
 } 

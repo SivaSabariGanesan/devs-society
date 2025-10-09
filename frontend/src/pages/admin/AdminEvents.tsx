@@ -380,23 +380,35 @@ export function AdminEvents() {
       )}
 
       {/* QR Scanner Modal */}
-      <QRScanner
-        isOpen={showQRScanner}
-        onClose={() => {
-          setShowQRScanner(false)
-          setSelectedEventForScan(null)
-        }}
-        onScan={handleQRScan}
-        title="Member Verification Scanner"
-      />
+      {showQRScanner && (
+        <QRScanner
+          isOpen={showQRScanner}
+          onClose={() => {
+            setShowQRScanner(false)
+            setSelectedEventForScan(null)
+            setScannedData(null)
+            setScanStatus(null)
+          }}
+          onScan={async (qrData) => {
+            const result = await handleQRScan(qrData);
+            // Show result as toast or inline message, but do not close the scanner
+            // Optionally, set scannedData and scanStatus for inline display
+            setScannedData({ ...scannedData });
+            setScanStatus(result);
+            // Do not close the scanner here
+            return result;
+          }}
+          title="Member Verification Scanner"
+        />
+      )}
 
-      {/* QR Scan Result Modal */}
-      {scannedData && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-          <div className="bg-gradient-to-br from-gray-800 to-gray-900 rounded-xl p-6 max-w-md w-full border border-gray-700 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+      {/* Inline QR Scan Result (not a modal) */}
+      {scannedData && scanStatus && showQRScanner && (
+        <div className="fixed bottom-8 left-1/2 transform -translate-x-1/2 z-50">
+          <div className="bg-gradient-to-br from-gray-800 to-gray-900 rounded-xl p-4 border border-gray-700 shadow-xl max-w-md w-full">
+            <h2 className="text-lg font-bold text-white mb-2 flex items-center gap-2">
               <QrCode className="h-5 w-5 text-cyan-400" />
-              Member Verification Result
+              Scan Result
             </h2>
             
             {/* QR Code Type Indicator */}
@@ -447,32 +459,32 @@ export function AdminEvents() {
 
             {/* Status */}
             {scanStatus === 'registered' && (
-              <div className="text-green-400 font-semibold mb-4 flex items-center gap-2">
+              <div className="text-green-400 font-semibold mb-2 flex items-center gap-2">
                 <CheckCircle className="h-5 w-5" /> Registered for this event!
               </div>
             )}
             {scanStatus === 'not_registered' && (
-              <div className="text-red-400 font-semibold mb-4 flex items-center gap-2">
+              <div className="text-red-400 font-semibold mb-2 flex items-center gap-2">
                 <AlertCircle className="h-5 w-5" /> Not registered for this event.
               </div>
             )}
             {scanStatus === 'member_only' && (
-              <div className="text-yellow-400 font-semibold mb-4 flex items-center gap-2">
+              <div className="text-yellow-400 font-semibold mb-2 flex items-center gap-2">
                 <User className="h-5 w-5" /> Member verified (no event context).
               </div>
             )}
             {scanStatus === 'checked_in' && (
-              <div className="text-green-400 font-semibold mb-4 flex items-center gap-2">
+              <div className="text-green-400 font-semibold mb-2 flex items-center gap-2">
                 <CheckCircle className="h-5 w-5" /> Successfully checked in!
               </div>
             )}
             {scanStatus === 'invalid' && (
-              <div className="text-red-400 font-semibold mb-4 flex items-center gap-2">
+              <div className="text-red-400 font-semibold mb-2 flex items-center gap-2">
                 <AlertCircle className="h-5 w-5" /> Invalid QR code.
               </div>
             )}
             {scanStatus === 'error' && (
-              <div className="text-red-400 font-semibold mb-4 flex items-center gap-2">
+              <div className="text-red-400 font-semibold mb-2 flex items-center gap-2">
                 <AlertCircle className="h-5 w-5" /> Error processing QR code.
               </div>
             )}
@@ -492,10 +504,23 @@ export function AdminEvents() {
                 onClick={() => {
                   setScannedData(null)
                   setScanStatus(null)
+                  setShowQRScanner(true)
+                }}
+                className="flex-1 border-cyan-600 text-cyan-400"
+              >
+                Scan Another QR
+              </Button>
+              <Button 
+                variant="outline" 
+                onClick={() => {
+                  setScannedData(null)
+                  setScanStatus(null)
+                  setShowQRScanner(false)
+                  setSelectedEventForScan(null)
                 }}
                 className="flex-1 border-gray-600 text-gray-300"
-            >
-              Close
+              >
+                Close
               </Button>
             </div>
           </div>

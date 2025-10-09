@@ -100,6 +100,25 @@ For local development without Docker:
 - `EMAIL_USER`: Email username for SMTP
 - `EMAIL_PASS`: Email password for SMTP
 
+##### Cashfree Payment Gateway Configuration
+- `CASHFREE_ENV`: Environment mode - 'PROD' for production, 'SANDBOX' for testing
+- `CASHFREE_SANDBOX_CLIENT_ID`: Cashfree sandbox client ID
+- `CASHFREE_SANDBOX_CLIENT_SECRET`: Cashfree sandbox client secret
+- `CASHFREE_PROD_CLIENT_ID`: Cashfree production client ID
+- `CASHFREE_PROD_CLIENT_SECRET`: Cashfree production client secret
+- `ORDER_CURRENCY`: Order currency (default: INR)
+
+##### Test Configuration (Optional)
+- `TEST_ORDER_AMOUNT`: Test order amount in paise (default: 100)
+- `TEST_ORDER_CURRENCY`: Test order currency (default: INR)
+- `TEST_CUSTOMER_ID`: Test customer ID (default: TEST_USER)
+- `TEST_CUSTOMER_PHONE`: Test customer phone (default: 9999999999)
+- `TEST_CUSTOMER_EMAIL`: Test customer email (default: test@example.com)
+- `TEST_CUSTOMER_NAME`: Test customer name (default: Test User)
+- `TEST_TERMINAL_ID`: Test terminal ID (default: cf_terminal_test)
+- `DEFAULT_PHONE`: Default phone number for users without phone (default: 9999999999)
+- `DEFAULT_NAME`: Default name for users without name (default: User)
+
 #### Frontend (.env)
 - `VITE_API_URL`: Backend API URL (default: http://localhost:5050)
 

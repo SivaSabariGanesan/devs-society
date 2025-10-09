@@ -15,6 +15,7 @@ import {
   AlertCircle
 } from 'lucide-react'
 import { superAdminApiService } from '../../services/adminApi'
+import { exportToCSV } from '../../lib/utils'
 
 interface Event {
   id: string
@@ -59,6 +60,9 @@ export function Participation() {
   const [filterPaymentStatus, setFilterPaymentStatus] = useState('all')
   const [showRegistrations, setShowRegistrations] = useState(false)
   const [colleges, setColleges] = useState<string[]>([])
+  const [isExportingPaid, setIsExportingPaid] = useState(false);
+  const [isExportingAll, setIsExportingAll] = useState(false);
+  const [exportingEventId, setExportingEventId] = useState<string | null>(null);
 
   useEffect(() => {
     loadEvents()
@@ -145,6 +149,131 @@ export function Participation() {
     return true
   })
 
+  // Export handler for CSV
+  const handleExportData = () => {
+    if (!filteredEvents.length) {
+      alert('No events to export!');
+      return;
+    }
+    exportToCSV(filteredEvents, 'participation_events.csv');
+  };
+
+  // Export all paid participation data as CSV
+  const handleExportPaidParticipation = async () => {
+    setIsExportingPaid(true);
+    try {
+      // Get all paid events
+      const paidEvents = events.filter(e => e.isPaid);
+      let allPaidRegistrations: any[] = [];
+      for (const event of paidEvents) {
+        // Fetch registrations for each paid event
+        const response = await superAdminApiService.getEventRegistrations(event.id);
+        if (response.success && Array.isArray(response.registrations)) {
+          // Only include paid registrations
+          const paidRegs = response.registrations.filter((r: any) => r.paymentVerified).map((r: any) => ({
+            eventId: event.id,
+            eventTitle: event.title,
+            eventDate: event.date,
+            eventLocation: event.location,
+            userId: r.userId,
+            userName: r.userName,
+            userEmail: r.userEmail,
+            userCollege: r.userCollege,
+            status: r.status,
+            registeredAt: r.registeredAt,
+            paymentId: r.paymentId,
+            paymentAmount: r.paymentAmount,
+            paymentCurrency: r.paymentCurrency,
+            paymentTimestamp: r.paymentTimestamp
+          }));
+          allPaidRegistrations = allPaidRegistrations.concat(paidRegs);
+        }
+      }
+      if (!allPaidRegistrations.length) {
+        alert('No paid participation data to export!');
+        setIsExportingPaid(false);
+        return;
+      }
+      exportToCSV(allPaidRegistrations, 'paid_participation.csv');
+    } catch (err) {
+      alert('Failed to export paid participation data.');
+    }
+    setIsExportingPaid(false);
+  };
+
+  // Export all participation data (all events, all registrations)
+  const handleExportAllParticipation = async () => {
+    setIsExportingAll(true);
+    try {
+      let allRegistrations: any[] = [];
+      for (const event of events) {
+        const response = await superAdminApiService.getEventRegistrations(event.id);
+        if (response.success && Array.isArray(response.registrations)) {
+          const regs = response.registrations.map((r: any) => ({
+            eventId: event.id,
+            eventTitle: event.title,
+            eventDate: event.date,
+            eventLocation: event.location,
+            userId: r.userId,
+            userName: r.userName,
+            userEmail: r.userEmail,
+            userCollege: r.userCollege,
+            status: r.status,
+            registeredAt: r.registeredAt,
+            paymentVerified: r.paymentVerified,
+            paymentId: r.paymentId,
+            paymentAmount: r.paymentAmount,
+            paymentCurrency: r.paymentCurrency,
+            paymentTimestamp: r.paymentTimestamp
+          }));
+          allRegistrations = allRegistrations.concat(regs);
+        }
+      }
+      if (!allRegistrations.length) {
+        alert('No participation data to export!');
+        setIsExportingAll(false);
+        return;
+      }
+      exportToCSV(allRegistrations, 'all_participation.csv');
+    } catch (err) {
+      alert('Failed to export all participation data.');
+    }
+    setIsExportingAll(false);
+  };
+
+  // Export participation for a single event
+  const handleExportEventParticipation = async (event: Event) => {
+    setExportingEventId(event.id);
+    try {
+      const response = await superAdminApiService.getEventRegistrations(event.id);
+      if (response.success && Array.isArray(response.registrations) && response.registrations.length) {
+        const regs = response.registrations.map((r: any) => ({
+          eventId: event.id,
+          eventTitle: event.title,
+          eventDate: event.date,
+          eventLocation: event.location,
+          userId: r.userId,
+          userName: r.userName,
+          userEmail: r.userEmail,
+          userCollege: r.userCollege,
+          status: r.status,
+          registeredAt: r.registeredAt,
+          paymentVerified: r.paymentVerified,
+          paymentId: r.paymentId,
+          paymentAmount: r.paymentAmount,
+          paymentCurrency: r.paymentCurrency,
+          paymentTimestamp: r.paymentTimestamp
+        }));
+        exportToCSV(regs, `${event.title.replace(/[^a-zA-Z0-9]/g, '_')}_participation.csv`);
+      } else {
+        alert('No participation data to export for this event!');
+      }
+    } catch (err) {
+      alert('Failed to export participation data for this event.');
+    }
+    setExportingEventId(null);
+  };
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-black flex items-center justify-center">
@@ -205,9 +334,17 @@ export function Participation() {
               <option value="open-to-all">Open to All</option>
             </select>
             
-            <button className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center justify-center gap-2">
+            <button className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center justify-center gap-2" onClick={handleExportData}>
               <Download className="w-4 h-4" />
               Export Data
+            </button>
+            <button className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50" onClick={handleExportPaidParticipation} disabled={isExportingPaid}>
+              <Download className="w-4 h-4" />
+              {isExportingPaid ? 'Exporting...' : 'Export Paid Participation'}
+            </button>
+            <button className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50" onClick={handleExportAllParticipation} disabled={isExportingAll}>
+              <Download className="w-4 h-4" />
+              {isExportingAll ? 'Exporting...' : 'Export All Participation'}
             </button>
           </div>
         </div>
@@ -318,13 +455,23 @@ export function Participation() {
               </div>
 
               {/* Actions */}
-              <button
-                onClick={() => handleViewRegistrations(event)}
-                className="w-full bg-purple-600 text-white py-2 px-4 rounded-lg hover:bg-purple-700 transition-colors flex items-center justify-center gap-2"
-              >
-                <Eye className="h-4 w-4" />
-                View Registrations
-              </button>
+              <div className="flex flex-col md:flex-row gap-2 mt-2">
+                <button
+                  onClick={() => handleViewRegistrations(event)}
+                  className="flex-1 bg-purple-600 text-white py-2 px-4 rounded-lg hover:bg-purple-700 transition-colors flex items-center justify-center gap-2"
+                >
+                  <Eye className="h-4 w-4" />
+                  View Registrations
+                </button>
+                <button
+                  onClick={() => handleExportEventParticipation(event)}
+                  className="flex-1 bg-cyan-600 text-white py-2 px-4 rounded-lg hover:bg-cyan-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                  disabled={exportingEventId === event.id}
+                >
+                  <Download className="h-4 w-4" />
+                  {exportingEventId === event.id ? 'Exporting...' : 'Export Participation'}
+                </button>
+              </div>
             </motion.div>
           ))}
         </div>

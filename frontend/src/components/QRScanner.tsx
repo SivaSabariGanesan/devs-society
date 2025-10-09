@@ -83,6 +83,14 @@ const QRScanner: React.FC<QRScannerProps> = ({ isOpen, onClose, onScan, title = 
     }
   };
 
+  const handleScanAnother = async () => {
+    setStatus('scanning');
+    setLastInvalidMessage('');
+    if (!isScanning && selectedCamera) {
+      await startScanner();
+    }
+  };
+
   const startScanner = async () => {
     if (!selectedCamera) {
       setError('No camera selected');
@@ -116,20 +124,11 @@ const QRScanner: React.FC<QRScannerProps> = ({ isOpen, onClose, onScan, title = 
             const result = await onScan(decodedText);
             if (result === 'success') {
               setStatus('success');
-              // Only stop scanner and close on success
-              setTimeout(() => {
-                stopScanner();
-                onClose();
-                setStatus('idle');
-              }, 1500);
+              // Do not close automatically, show Scan Another QR button
+              await stopScanner();
             } else if (result === 'already_checked_in') {
               setStatus('already_checked_in');
-              // Stop scanner and close on already checked in
-              setTimeout(() => {
-                stopScanner();
-                onClose();
-                setStatus('idle');
-              }, 1500);
+              await stopScanner();
             } else if (result === 'invalid') {
               setStatus('invalid');
               setLastInvalidMessage('Invalid QR code detected. Continue scanning...');
@@ -277,6 +276,14 @@ const QRScanner: React.FC<QRScannerProps> = ({ isOpen, onClose, onScan, title = 
         )}
         {/* Footer */}
         <div className="p-4 border-t bg-gray-50">
+          {(status === 'success' || status === 'already_checked_in') ? (
+            <button
+              onClick={handleScanAnother}
+              className="w-full px-4 py-2 bg-cyan-600 text-white rounded-lg hover:bg-cyan-700 transition-colors mb-2"
+            >
+              Scan Another QR
+            </button>
+          ) : null}
           <button
             onClick={() => { stopScanner(); onClose(); setStatus('idle'); }}
             className="w-full px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
