@@ -103,7 +103,7 @@ const connectDB = async () => {
     console.log('1. Restart your ngrok tunnel')
     console.log('2. Check if your Supabase project is active')
     console.log('3. Verify your environment variables')
-    console.log('4. Try running: node test_supabase_connection.js')
+    console.log('4. Recheck SUPABASE_URL and SUPABASE_ANON_KEY in your backend env file')
     
     // For development, don't exit immediately
     if (process.env.NODE_ENV === 'production') {

@@ -36,7 +36,7 @@ const auth = (req: Request, res: Response, next: NextFunction) => {
     // Verify token
     const decoded = jwt.verify(
       token, 
-      process.env.JWT_SECRET || 'fallback_secret'
+      process.env.JWT_SECRET!
     ) as JwtPayload
 
     // Add user to request

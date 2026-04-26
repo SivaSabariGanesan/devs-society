@@ -26,7 +26,7 @@ const adminAuth = (req: Request, res: Response, next: NextFunction) => {
     // Verify token
     const decoded = jwt.verify(
       token, 
-      process.env.JWT_SECRET || 'fallback_secret'
+      process.env.JWT_SECRET!
     ) as AdminJwtPayload
 
     // Check if token is for admin

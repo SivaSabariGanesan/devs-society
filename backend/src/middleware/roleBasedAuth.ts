@@ -32,7 +32,7 @@ export const adminAuth = async (req: Request, res: Response, next: NextFunction)
     }
 
     // Verify JWT token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret') as any
+    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as any
     
     // Verify this is an admin token and get admin details
     const admin = await AdminService.findById(decoded.id)

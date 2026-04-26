@@ -161,7 +161,7 @@ router.post('/register',
 
       const token = jwt.sign(
         payload, 
-        process.env.JWT_SECRET || 'fallback_secret',
+        process.env.JWT_SECRET!,
         { expiresIn: '7d' }
       )
 
@@ -240,7 +240,7 @@ router.post('/login',
 
       const token = jwt.sign(
         payload, 
-        process.env.JWT_SECRET || 'fallback_secret',
+        process.env.JWT_SECRET!,
         { expiresIn: '7d' }
       )
 
